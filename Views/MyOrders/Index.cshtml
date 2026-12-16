@@ -1,0 +1,52 @@
+@model List<ClearStore.ViewModels.MyOrderRow>
+@{
+    ViewData["Title"] = "My Orders";
+}
+
+<div class="cp-view-container view-md">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+            <div class="hstack gap">
+                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
+            </div>
+        </header>
+        <section class="cp-region">
+            @if (!Model.Any())
+            {
+                <p>You haven't placed any orders yet.</p>
+            }
+            else
+            {
+                <table class="cp-table compact">
+                    <thead>
+                        <tr>
+                            <th>Order #</th>
+                            <th>Placed</th>
+                            <th>Status</th>
+                            <th>Items</th>
+                            <th>Ship to</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in Model)
+                        {
+                            <tr>
+                                <td>@o.OrderId</td>
+                                <td>@o.Created?.ToString("MMM d, yyyy")</td>
+                                <td>@o.Status.Trim()</td>
+                                <td>
+                                    @foreach (var l in o.Lines)
+                                    {
+                                        <div>@l.Quantity &times; @l.ProductName@(string.IsNullOrWhiteSpace(l.Size) ? "" : $" – {l.Size}")@(string.IsNullOrWhiteSpace(l.Color) ? "" : $" – {l.Color}")</div>
+                                    }
+                                </td>
+                                <td>@o.Recipient<br /><small>@o.ShipTo</small></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </div>
+</div>

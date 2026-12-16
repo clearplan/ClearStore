@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -13,6 +13,8 @@ using Microsoft.Identity.Web.UI;
 using System.Text.Json.Serialization;
 
 var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(args);
+
+builder.Services.AddMemoryCache();
 
 var initialScopes = builder.Configuration["MicrosoftGraph:Scopes"]?.Split(' ');
 

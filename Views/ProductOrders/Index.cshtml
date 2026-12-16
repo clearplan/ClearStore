@@ -27,7 +27,7 @@
                 </thead>
                 @foreach (var order in Model)
                 {
-                    var phoneNumber = order.PhoneNumber.HasValue ? String.Format("{0:(###) ###-####}", order.PhoneNumber.Value) : "N/A";
+                    var phoneNumber = ClearStore.Extensions.GeneralExtensions.FormatPhone(order.PhoneNumber) ?? "N/A";
                     <tr>
                         <td>@order.ProductOrderId</td>
                         <td>

@@ -26,6 +26,14 @@ namespace ClearStore.Extensions
         }
 
 
+        /// <summary>Formats a stored 10-digit phone number as (###) ###-####; returns the raw value if it isn't 10 digits, null if empty.</summary>
+        public static string? FormatPhone(string? phone)
+        {
+            if (string.IsNullOrWhiteSpace(phone)) return null;
+            var digits = new string(phone.Where(char.IsDigit).ToArray());
+            return digits.Length == 10 ? $"({digits[..3]}) {digits[3..6]}-{digits[6..]}" : phone;
+        }
+
         public static string ToPhoneNumber(this string phoneNumber, bool? includeParens = false)
         {
             string pattern = @"(\d{3})(\d{3})(\d{4})";

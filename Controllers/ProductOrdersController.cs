@@ -296,10 +296,10 @@ namespace ClearStore.Controllers
             body.AppendLine($"</td>");
             body.AppendLine("</tr>");
 
-            if (model.ProductOrder.PhoneNumber.HasValue)
+            if (!string.IsNullOrWhiteSpace(model.ProductOrder.PhoneNumber))
             {
                 body.AppendLine("<tr>");
-                body.AppendLine($"<td>Phone number: </td><td>{String.Format("{0:###-###-####}", model.ProductOrder.PhoneNumber.Value)}</td>");
+                body.AppendLine($"<td>Phone number: </td><td>{GeneralExtensions.FormatPhone(model.ProductOrder.PhoneNumber)}</td>");
                 body.AppendLine("</tr>");
             }
 
@@ -538,9 +538,9 @@ namespace ClearStore.Controllers
                             col.Item().Text(order.Address);
                             col.Item().Text($"{order.City.Trim()}, {order.State.Trim()} {order.ZipCode}");
 
-                            if (order.PhoneNumber != null)
+                            if (!string.IsNullOrWhiteSpace(order.PhoneNumber))
                             {
-                                string phone = GeneralExtensions.ToPhoneNumber(order.PhoneNumber.Value.ToString());
+                                string phone = GeneralExtensions.FormatPhone(order.PhoneNumber);
                                 col.Item().Text($"{phone}");
                             }
 

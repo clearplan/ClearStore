@@ -77,3 +77,129 @@
 .product-order-grid {
     display: grid;
 }
+
+/* ---- header: sidebar toggle, avatar menu ---- */
+.app-header-start,
+.app-header-end {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.app-header-end {
+    gap: 1.25rem;
+}
+
+.app-icon-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+    .app-icon-btn:hover {
+        background: var(--light-gray, #eee);
+    }
+
+.app-user-menu {
+    position: relative;
+}
+
+.app-avatar-btn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    border-radius: 50%;
+}
+
+.app-avatar {
+    position: relative;
+    display: inline-grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: #0b5cad;
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    overflow: hidden;
+    user-select: none;
+}
+
+.app-avatar-lg {
+    width: 3rem;
+    height: 3rem;
+    font-size: 1rem;
+    flex: none;
+}
+
+.app-avatar-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.app-user-popover {
+    inset: auto;
+    margin: 0;
+    padding: 0.5rem;
+    min-width: 16rem;
+    border: 1px solid var(--light-gray, #ddd);
+    border-radius: 0.75rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .15);
+    top: 4rem;
+    right: 1.5rem;
+}
+
+.app-user-popover-head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--light-gray, #ddd);
+    margin-bottom: 0.25rem;
+}
+
+.app-user-name {
+    font-weight: 600;
+}
+
+.app-user-email {
+    font-size: 0.85rem;
+    color: #555;
+    overflow-wrap: anywhere;
+}
+
+.app-user-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.5rem;
+    border-radius: 0.5rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+    .app-user-item:hover {
+        background: var(--light-gray, #eee);
+    }
+
+.app-user-version {
+    margin-top: 0.25rem;
+    padding: 0.5rem 0.5rem 0.25rem;
+    border-top: 1px solid var(--light-gray, #ddd);
+    font-family: var(--type-mono);
+    font-size: 0.75rem;
+    color: #666;
+    user-select: all;
+}

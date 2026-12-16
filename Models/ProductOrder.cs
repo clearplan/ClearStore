@@ -27,12 +27,19 @@ namespace ClearStore.Models
         [StringLength(3)]
         public string State { get; set; }
 
+        // Stored as text so leading zeros survive (e.g. 01581). Legacy int column "ZipCode" is retired.
+        [Column("ZipCodeText")]
+        [StringLength(10)]
         [Display(Name = "Zip Code")]
-        public int ZipCode { get; set; }
+        [Required]
+        [RegularExpression(@"^\d{5}(-\d{4})?$", ErrorMessage = "Enter a 5-digit zip code.")]
+        public string ZipCode { get; set; }
 
         [DataType(DataType.PhoneNumber)]
         [Display(Name = "Phone Number")]
-        public long? PhoneNumber { get; set; }
+        [Column("PhoneNumberText")]
+        [StringLength(20)]
+        public string PhoneNumber { get; set; }
 
         public string Notes { get; set; }
 

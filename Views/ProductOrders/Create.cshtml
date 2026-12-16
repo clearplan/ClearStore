@@ -168,12 +168,12 @@
                 <div class="cp-field-row">
                     <div class="cp-field-group">
                         <label asp-for="ProductOrder.ZipCode" class="cp-field-label required"></label>
-                        <input type="number" asp-for="ProductOrder.ZipCode" class="cp-field" placeholder="Maximum 5 digits" data-zipcode />
+                        <input type="text" inputmode="numeric" maxlength="5" asp-for="ProductOrder.ZipCode" class="cp-field" placeholder="5-digit zip code" data-zipcode />
                         <span asp-validation-for="ProductOrder.ZipCode"></span>
                     </div>
                     <div class="cp-field-group">
                         <label asp-for="ProductOrder.PhoneNumber" class="cp-field-label required"></label>
-                        <input type="number" asp-for="ProductOrder.PhoneNumber" class="cp-field" placeholder="Maximum 9 digits" data-phonenumber required />
+                        <input type="tel" inputmode="numeric" maxlength="10" asp-for="ProductOrder.PhoneNumber" class="cp-field" placeholder="10-digit phone number" data-phonenumber required />
                         <span asp-validation-for="ProductOrder.PhoneNumber"></span>
                     </div>
                 </div>

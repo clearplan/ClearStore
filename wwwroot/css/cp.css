@@ -4,8 +4,8 @@
 
 :root {
     /* typography */
-    --type-mono: 'IBM Plex Mono';
-    --type-sans: 'IBM Plex Sans';
+    --type-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    --type-sans: 'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     /* checkbox/radio icon size */
     --check-size: 1.25rem;
     /* shape sizes */
@@ -3308,7 +3308,7 @@ p.prose {
     justify-content: space-between;
     gap: 1rem;
     height: var(--cp-layout-header-height);
-    padding: 1rem 2rem;
+    padding: 1rem 2rem 1rem 1rem;
     border-bottom: 1px solid var(--light-gray);
 }
 

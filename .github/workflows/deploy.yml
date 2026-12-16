@@ -1,0 +1,47 @@
+name: Build and deploy ClearStore
+
+# Manual trigger only for now: DB migrations in /db/migrations must be applied BEFORE deploying a build that needs them.
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # OIDC login to Azure
+  contents: read
+
+env:
+  AZURE_WEBAPP_NAME: clearstore
+  DOTNET_VERSION: 9.0.x
+
+jobs:
+  build-and-deploy:
+    runs-on: windows-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore
+
+      # Version = 1.0.<run number>, commit = short SHA (shown in the user menu)
+      - name: Build
+        run: dotnet build --configuration Release --no-restore -p:VersionPrefix=1.0.${{ github.run_number }} -p:SourceRevisionId=${{ github.sha }}
+
+      - name: Publish
+        run: dotnet publish ClearStore.csproj --configuration Release --no-build --output ./publish
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to App Service
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ env.AZURE_WEBAPP_NAME }}
+          package: ./publish

@@ -1,0 +1,18 @@
+@model UserMenuModel
+<div class="app-user-menu">
+    <button type="button" class="app-avatar-btn" popovertarget="app-user-popover" aria-label="Account menu" title="@Model.Name">
+        <span class="app-avatar">@Model.Initials<img class="app-avatar-photo" src="/api/photo/me" alt="" loading="lazy" onerror="this.style.display='none'" /></span>
+    </button>
+    <div id="app-user-popover" popover class="app-user-popover">
+        <div class="app-user-popover-head">
+            <span class="app-avatar app-avatar-lg">@Model.Initials<img class="app-avatar-photo" src="/api/photo/me" alt="" loading="lazy" onerror="this.style.display='none'" /></span>
+            <div>
+                <div class="app-user-name">@Model.Name</div>
+                <div class="app-user-email">@Model.Email</div>
+            </div>
+        </div>
+        <a class="app-user-item" asp-controller="MyOrders" asp-action="Index"><i class="fi fi-box-regular"></i> My orders</a>
+        <a class="app-user-item" href="/MicrosoftIdentity/Account/SignOut"><i class="fi fi-arrow-exit-regular"></i> Sign out</a>
+        <div class="app-user-version" title="Include this when reporting a problem">@Model.Version</div>
+    </div>
+</div>
