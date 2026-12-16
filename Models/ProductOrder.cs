@@ -56,5 +56,18 @@ namespace ClearStore.Models
         [ForeignKey(nameof(StatusId))]
         public ProductOrderStatusCategory StatusCategory { get; set; }
 
+        public string ApprovedBy { get; set; }
+        public DateTime? ApprovedDate { get; set; }
+        public string RejectedBy { get; set; }
+        public DateTime? RejectedDate { get; set; }
+        public string RejectionNote { get; set; }
+        public string CancelledBy { get; set; }
+        public DateTime? CancelledDate { get; set; }
+        public string CompletedBy { get; set; }
+        public DateTime? CompletedDate { get; set; }
+
+        /// <summary>Order existed before the approval workflow (kept out of approval and vendor-invoice queues).</summary>
+        public bool IsLegacy { get; set; }
+
     }
 }

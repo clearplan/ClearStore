@@ -1,4 +1,6 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
+using ClearStore.Models;
+using ClearStore.Services;
 using ClearStore.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,8 +21,20 @@ namespace ClearStore.Controllers
             _context = context;
         }
 
+        [HttpPost("cancel/{id:int}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Cancel(int id, [FromServices] OrderWorkflowService workflow)
+        {
+            var userId = ((ClaimsPrincipal)User).FindFirst("uid")?.Value;
+            var result = await workflow.CancelAsync(id, userId);
+            TempData[result.Success ? "Notice" : "Error"] = result.Message;
+            return RedirectToAction(nameof(Index));
+        }
+
         public async Task<IActionResult> Index()
         {
+            ViewBag.Notice = TempData["Notice"];
+            ViewBag.Error = TempData["Error"];
             var userId = ((ClaimsPrincipal)User).FindFirst("uid")?.Value;
             var email = ((ClaimsPrincipal)User).FindFirst("preferred_username")?.Value;
 
@@ -34,7 +48,8 @@ namespace ClearStore.Controllers
                 {
                     o.ProductOrderId,
                     o.CreatedDate,
-                    Status = o.StatusCategory != null ? o.StatusCategory.Name : "Pending",
+                    o.StatusId,
+                    o.RejectionNote,
                     o.Recipient,
                     o.Address,
                     o.City,
@@ -61,12 +76,14 @@ namespace ClearStore.Controllers
             var rows = orders.Select(o => new MyOrderRow(
                 o.ProductOrderId,
                 o.CreatedDate,
-                o.Status,
+                OrderStatus.Name(o.StatusId),
                 o.Recipient,
                 $"{o.Address}, {o.City}, {o.State?.Trim()} {o.ZipCode}",
                 items.Where(i => i.ProductCartId == o.ProductCartId)
                      .Select(i => new MyOrderLine(i.Name ?? "", i.Size?.Trim(), i.Color?.Trim(), i.Qty))
-                     .ToList())).ToList();
+                     .ToList(),
+                o.StatusId == OrderStatus.Submitted,
+                o.RejectionNote)).ToList();
 
             return View(rows);
         }

@@ -141,49 +141,6 @@ namespace ClearStore.Controllers.Api
         }
 
 
-        [HttpDelete("orders/delete/{id}")]
-        public async Task<IActionResult> DeleteOrder(int id)
-        {
-            var order = await _context.ProductOrders.FindAsync(id);
-
-            if (order == null)
-            {
-                return NotFound();
-            }
-
-            _context.ProductOrders.Remove(order);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true
-            });
-        }
-
-
-
-        [HttpDelete("order-item/delete/{id}")]
-        public async Task<IActionResult> DeleteOrderItem(int id)
-        {
-            var orderItem = await _context.ProductItems.FindAsync(id);
-            var orderItems = await _context.ProductItems.Where(d => d.ProductItemId != id).CountAsync();
-
-            if (orderItem == null)
-            {
-                return NotFound();
-            }
-
-            _context.ProductItems.Remove(orderItem);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                totalOrderItems = orderItems
-            });
-        }
-
-
         [HttpDelete("image/delete/{id}")]
         public async Task<IActionResult> DeleteImage(int id)
         {

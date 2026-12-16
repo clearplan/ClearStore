@@ -13,10 +13,6 @@ using Microsoft.Graph.Me.SendMail;
 using Microsoft.Graph.Models;
 using Microsoft.Graph.Models.ODataErrors;
 using Microsoft.Identity.Web;
-using QuestPDF.Drawing;
-using QuestPDF.Fluent;
-using QuestPDF.Helpers;
-using QuestPDF.Infrastructure;
 using System.Security.Claims;
 using System.Text;
 
@@ -30,24 +26,32 @@ namespace ClearStore.Controllers
         private readonly StoreContext _context;
         private readonly GraphServiceClient _client;
         private readonly StockService _stock;
-        private readonly NotificationService _notifications;
+        private readonly OrderWorkflowService _workflow;
+        private readonly OrderEmailService _email;
 
-        public ProductOrdersController(StoreContext context, GraphServiceClient client, StockService stock, NotificationService notifications)
+        public ProductOrdersController(StoreContext context, GraphServiceClient client, StockService stock, OrderWorkflowService workflow, OrderEmailService email)
         {
             _context = context;
             _client = client;
             _stock = stock;
-            _notifications = notifications;
+            _workflow = workflow;
+            _email = email;
         }
 
         [Authorize(Policy = Policies.Orders)]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int? status = null)
         {
-            var orders = await _context.ProductOrders
-                .Include(d => d.StatusCategory)
-                .OrderByDescending(d => d.ProductOrderId)
-                .ToListAsync();
+            var counts = await _context.ProductOrders.AsNoTracking()
+                .GroupBy(o => o.StatusId).Select(g => new { g.Key, N = g.Count() }).ToListAsync();
+            ViewBag.Counts = counts.ToDictionary(c => c.Key ?? OrderStatus.Submitted, c => c.N);
+            ViewBag.Status = status;
+            ViewBag.Notice = TempData["Notice"];
+            ViewBag.Error = TempData["Error"];
 
+            var query = _context.ProductOrders.AsNoTracking().Include(d => d.StatusCategory).AsQueryable();
+            if (status.HasValue) query = query.Where(o => o.StatusId == status.Value);
+
+            var orders = await query.OrderByDescending(d => d.ProductOrderId).ToListAsync();
             return View(orders);
         }
 
@@ -138,7 +142,15 @@ namespace ClearStore.Controllers
 
             if (model.ProductOrder != null)
             {
+                // server-owned fields (never trust the posted form)
+                model.ProductOrder.ProductOrderId = 0;
                 model.ProductOrder.ProductCartId = ownCart.ProductCartId;
+                model.ProductOrder.Email = ((ClaimsPrincipal)User).FindFirst("preferred_username")?.Value;
+                model.ProductOrder.StatusId = OrderStatus.Submitted;
+                model.ProductOrder.CreatedDate = DateTime.UtcNow;
+                model.ProductOrder.ModifiedDate = DateTime.UtcNow;
+                model.ProductOrder.IsLegacy = false;
+                ModelState.Remove("ProductOrder.Email");
             }
 
             if (ModelState.IsValid)
@@ -181,7 +193,7 @@ namespace ClearStore.Controllers
                     // the order is already saved: an email problem must not undo it
                     try
                     {
-                        await SendConfirmationEmailAsync(model);
+                        await _email.SendSubmittedAsync(model.ProductOrder!);
                     }
                     catch (Exception)
                     {
@@ -235,502 +247,138 @@ namespace ClearStore.Controllers
                 })
                 .ToListAsync();
 
+        // ---------- admin: order details and workflow ----------
 
         [Authorize(Policy = Policies.Orders)]
         [Route("details/{id}")]
         public async Task<IActionResult> Details(int id)
         {
-            var productOrder = await _context.ProductOrders
-                .FindAsync(id);
+            var order = await _context.ProductOrders.AsNoTracking().Include(o => o.StatusCategory)
+                .FirstOrDefaultAsync(o => o.ProductOrderId == id);
 
-            if (productOrder == null)
+            if (order == null)
             {
                 return RedirectToAction(nameof(Index));
             }
 
-            var orderItems = await _context.ProductItems
-                        .Where(pi => pi.ProductCartId == productOrder.ProductCartId)
-                        .Select(pi => new ProductOrderItemDto
-                        {
-                            IsApparel = pi.Product != null ? (bool?)pi.Product.IsApparel : null,
-                            ProductCartId = pi.ProductCartId,
-                            ProductItemId = pi.ProductItemId,
-                            ProductId = pi.ProductId,
-                            ProductName = pi.Product != null ? pi.Product.Name : null,
-                            ProductSizeId = pi.ProductSizeId,
-                            SizeName = pi.ProductSize != null ? pi.ProductSize.Name : null,
-                            ProductColorId = pi.ProductColorId,
-                            ColorName = pi.ProductColor != null ? pi.ProductColor.Name : null,
-                            ProductGenderId = pi.ProductGenderId,
-                            GenderName = pi.Product != null && pi.Product.ProductGender != null ? pi.Product.ProductGender.Name : null,
-                            Quantity = pi.Quantity,
-                            ProductInventoryId = pi.ProductInventoryId,
-                            ImageDetail = _context.ProductImages
-                                .Where(d => d.ProductId == pi.ProductId)
-                                .Select(i => new ImageDetail
-                                {
-                                    ImageId = i.Id,
-                                    ImageData = i.ImageData,
-                                    ImageName = i.ImageName ?? string.Empty
-                                })
-                                .FirstOrDefault()
-                        })
-                        .ToListAsync();
+            var items = await _context.ProductItems.AsNoTracking()
+                .Where(pi => pi.ProductCartId == order.ProductCartId)
+                .Select(pi => new ProductOrderItemDto
+                {
+                    IsApparel = pi.Product != null ? (bool?)pi.Product.IsApparel : null,
+                    ProductCartId = pi.ProductCartId,
+                    ProductItemId = pi.ProductItemId,
+                    ProductId = pi.ProductId,
+                    ProductName = pi.Product != null ? pi.Product.Name : null,
+                    ProductSizeId = pi.ProductSizeId,
+                    SizeName = pi.ProductSize != null ? pi.ProductSize.Name : null,
+                    ProductColorId = pi.ProductColorId,
+                    ColorName = pi.ProductColor != null ? pi.ProductColor.Name : null,
+                    ProductGenderId = pi.ProductGenderId,
+                    GenderName = pi.Product != null && pi.Product.ProductGender != null ? pi.Product.ProductGender.Name : null,
+                    Quantity = pi.Quantity,
+                    ProductInventoryId = pi.ProductInventoryId,
+                    ImageDetail = _context.ProductImages
+                        .Where(d => d.ProductId == pi.ProductId)
+                        .Select(i => new ImageDetail { ImageId = i.Id, ImageData = i.ImageData, ImageName = i.ImageName ?? string.Empty })
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
 
-            var model = new ProductOrderDetailModel
-            {
-                ProductOrder = productOrder,
-                ProductOrderItems = orderItems
-            };
+            // which office each line ships from (vendor lines go to JNI)
+            var rowIds = items.Where(i => i.ProductInventoryId != null).Select(i => i.ProductInventoryId!.Value).ToList();
+            var vendorRows = await _context.ProductInventory.AsNoTracking()
+                .Where(i => rowIds.Contains(i.Id) && i.ProductOffice != null && i.ProductOffice.IsVendor)
+                .Select(i => i.Id).ToListAsync();
+            ViewBag.VendorRows = new HashSet<int>(vendorRows);
 
-            return View(model);
+            ViewBag.Notice = TempData["Notice"];
+            ViewBag.Error = TempData["Error"];
+            ViewBag.EmailWarning = TempData["EmailWarning"];
+
+            return View(new ProductOrderDetailModel { ProductOrder = order, ProductOrderItems = items });
         }
 
 
-        [Route("details/{id}")]
-        [HttpPost]
-        public async Task<IActionResult> Details(int id, ProductOrderDetailModel model)
+        [Authorize(Policy = Policies.Approve)]
+        [HttpPost("approve/{id}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Approve(int id)
         {
-            if (ModelState.IsValid)
+            var result = await _workflow.ApproveAsync(id);
+            if (!result.Success)
             {
-                _context.ProductOrders.Update(model.ProductOrder);
-                await _context.SaveChangesAsync();
-
-                return RedirectToAction(nameof(Index));
+                TempData["Error"] = result.Message;
+                return RedirectToAction(nameof(Details), new { id });
             }
 
-            var orderItems = await _context.ProductItems
-                        .Where(pi => pi.ProductCartId == model.ProductOrder.ProductCartId)
-                        .Select(pi => new ProductOrderItemDto
-                        {
-                            ProductCartId = pi.ProductCartId,
-                            ProductItemId = pi.ProductItemId,
-                            ProductId = pi.ProductId,
-                            ProductName = pi.Product != null ? pi.Product.Name : null,
-                            ProductSizeId = pi.ProductSizeId,
-                            SizeName = pi.ProductSize != null ? pi.ProductSize.Name : null,
-                            ProductColorId = pi.ProductColorId,
-                            ColorName = pi.ProductColor != null ? pi.ProductColor.Name : null,
-                            Quantity = pi.Quantity,
-                            ProductInventoryId = pi.ProductInventoryId,
-                            ImageDetail = _context.ProductImages
-                                .Where(d => d.ProductId == pi.ProductId)
-                                .Select(i => new ImageDetail
-                                {
-                                    ImageId = i.Id,
-                                    ImageData = i.ImageData,
-                                    ImageName = i.ImageName ?? string.Empty
-                                })
-                                .FirstOrDefault()
-                        })
-                        .ToListAsync();
-
-            var user = (ClaimsPrincipal)User;
-            var emailAddress = user.FindFirst("preferred_username")?.Value;
-
-            model.ProductOrder.Email = emailAddress;
-            model.ProductOrderItems = orderItems;
-
-            return View(model);
+            TempData["Notice"] = result.Message;
+            await TrySendAsync(id, o => _email.SendApprovedAsync(o), "the approval email to the requester");
+            return RedirectToAction(nameof(Details), new { id });
         }
 
 
-        private async Task SendConfirmationEmailAsync(ProductOrderModel model)
+        [Authorize(Policy = Policies.Approve)]
+        [HttpPost("reject/{id}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Reject(int id, string? note)
         {
-            string hyperlink = $"https://clearstore.azurewebsites.net/product-orders/details/{model.ProductOrder.ProductOrderId}";
-            string subject = $"New ClearStore order - {model.ProductOrder.Recipient}";
-            StringBuilder body = new StringBuilder();
-            var attachments = new List<Attachment>();
-            var recipients = new List<Recipient>();
-
-            body.AppendLine("<div style=\"max-width:1366px;margin:0 auto;\">");
-            body.AppendLine("<div style=\"font-family:system-ui;font-size:14px;\">");
-            body.AppendLine("<h3>Shipping details</h3>");
-            body.AppendLine("<br>");
-
-            // user information
-            body.AppendLine("<table style=\"padding: 4px;\">");
-            body.AppendLine("<tr>");
-            body.AppendLine($"<td>Name: </td><td>{model.ProductOrder.Recipient}</td>");
-            body.AppendLine("</tr>");
-            body.AppendLine("<tr>");
-            body.AppendLine($"<td>Address: </td>");
-            body.AppendLine($"<td>");
-            body.AppendLine($"<div>{model.ProductOrder.Address}</div>");
-            body.AppendLine($"<div>{model.ProductOrder.City}, {model.ProductOrder.State} {model.ProductOrder.ZipCode}</div>");
-            body.AppendLine($"</td>");
-            body.AppendLine("</tr>");
-
-            if (!string.IsNullOrWhiteSpace(model.ProductOrder.PhoneNumber))
+            var result = await _workflow.RejectAsync(id, note);
+            if (!result.Success)
             {
-                body.AppendLine("<tr>");
-                body.AppendLine($"<td>Phone number: </td><td>{GeneralExtensions.FormatPhone(model.ProductOrder.PhoneNumber)}</td>");
-                body.AppendLine("</tr>");
+                TempData["Error"] = result.Message;
+                return RedirectToAction(nameof(Details), new { id });
             }
 
-            body.AppendLine("</table>");
-
-            if (!string.IsNullOrEmpty(model.ProductOrder.Notes))
-            {
-                body.AppendLine("<h3>Additional notes:</h3>");
-                body.AppendLine($"<p>{model.ProductOrder.Notes}</p>");
-            }
-
-            body.AppendLine("<h3>Order summary:</h3>");
-
-            body.AppendLine("<table style=\"border-collapse:collapse;width:100%;\">");
-            body.AppendLine("<tbody>");
-
-            if (model.OrderItems.Any())
-            {
-                foreach (var item in model.OrderItems)
-                {
-                    body.AppendLine("<tr>");
-
-                    if (item.ImageDetail != null)
-                    {
-                        string cid = $"img-{item.ProductItemId}";
-                        string imageType = GeneralExtensions.GetImageContentType(item.ImageDetail.ImageName);
-
-                        var attachment = new FileAttachment
-                        {
-                            Name = cid,
-                            ContentType = imageType,
-                            IsInline = true,
-                            OdataType = "#microsoft.graph.fileAttachment",
-                            ContentBytes = item.ImageDetail?.ImageData,
-                            ContentId = cid
-                        };
-
-                        attachments.Add(attachment);
-
-                        body.AppendLine($"<td style=\"width:180px;padding:4px;\">");
-                        body.AppendLine($@"<img src=""cid:{cid}"" style=""width:120px;height:120px;object-fit:contain;object-position:center;"" />");
-                        body.AppendLine($"</td>");
-                    }
-
-                    body.AppendLine($"<td style=\"padding:4px;\">");
-                    body.AppendLine($"<table>");
-                    body.AppendLine($"<tr><td>Name:</td><td>{item.ProductName}</td></tr>");
-
-                    if (item.ColorName != null)
-                    {
-                        body.AppendLine($"<tr><td>Color: </td><td>{item.ColorName}</td></tr>");
-                    }
-                    if (item.SizeName != null)
-                    {
-                        body.AppendLine($"<tr><td>Size: </td><td>{item.SizeName}</td></tr>");
-                    }
-                    if(item.GenderName != null)
-                    {
-                        body.AppendLine($"<tr><td>Gender: </td><td>{item.GenderName}</td></tr>");
-                    }
-
-                    // quantity
-                    body.AppendLine($"<tr><td>Quantity: </td><td>{item.Quantity}</td></tr>");
-
-                    body.AppendLine($"</table>");
-                    body.AppendLine("</td>");
-                    body.AppendLine("</tr>");
-                }
-            }
-
-            body.AppendLine("</tbody>");
-            body.AppendLine("</table>");
-
-            body.AppendLine("<h4></h4>");
-            body.AppendLine($"<a href=\"{hyperlink}\" target=\"_blank\">{hyperlink}</a>");
-            body.AppendLine("</div>");
-            body.AppendLine("</div>");
-
-            if (model.ProductOrder.Email != null)
-            {
-                string orderName = model.ProductOrder.Recipient.Replace(" ", "-").ToLower();
-                string orderFileName = $"clearstore-order-{orderName}-{model.ProductOrder.ProductOrderId}.pdf";
-                var pdfBytes = await CreatePdfAsync(model);
-
-                attachments.Add(new FileAttachment
-                {
-                    OdataType = "#microsoft.graph.fileAttachment",
-                    Name = orderFileName,
-                    ContentType = "application/pdf",
-                    ContentBytes = pdfBytes
-                });
-
-                // who gets this notice is managed in Admin > Notifications (NotificationRoute table)
-                recipients = await _notifications.ResolveAsync(NotificationEvents.OrderSubmitted, strictGroups: true);
-                if (recipients.Count == 0)
-                {
-                    throw new InvalidOperationException("No notification recipients are configured for new orders (Admin > Notifications).");
-                }
-
-                var messageBody = new SendMailPostRequestBody
-                {
-                    Message = new Message
-                    {
-                        Subject = subject,
-                        Body = new ItemBody
-                        {
-                            ContentType = BodyType.Html,
-                            Content = body.ToString()
-                        },
-                        Importance = Importance.Normal,
-                        ToRecipients = recipients,
-                        CcRecipients = new List<Recipient>()
-                        {
-                            new Recipient
-                            {
-                                EmailAddress = new EmailAddress
-                                {
-                                    Address = model.ProductOrder.Email.Trim()
-                                }
-                            }
-                        },
-                        Attachments = attachments
-                    },
-                    SaveToSentItems = true
-                };
-
-                await _client.Me.SendMail.PostAsync(messageBody);
-            }
+            TempData["Notice"] = result.Message;
+            await TrySendAsync(id, o => _email.SendRejectedAsync(o), "the rejection email to the requester");
+            return RedirectToAction(nameof(Details), new { id });
         }
 
 
-        private async Task<byte[]> CreatePdfAsync(ProductOrderModel model)
+        [Authorize(Policy = Policies.Process)]
+        [HttpPost("complete/{id}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Complete(int id)
         {
-            QuestPDF.Settings.License = LicenseType.Community;
+            var result = await _workflow.CompleteAsync(id);
+            TempData[result.Success ? "Notice" : "Error"] = result.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
 
-            byte[]? byteArray = null;
 
-            //var orderItems = await _context.ProductItems
-            //            .Where(pi => pi.ProductCartId == order.ProductCartId)
-            //            .Select(pi => new ProductOrderItemDto
-            //            {
-            //                IsApparel = pi.Product != null ? (bool?)pi.Product.IsApparel : null,
-            //                ProductCartId = pi.ProductCartId,
-            //                ProductItemId = pi.ProductItemId,
-            //                ProductId = pi.ProductId,
-            //                ProductName = pi.Product != null ? pi.Product.Name : null,
-            //                ProductSizeId = pi.ProductSizeId,
-            //                SizeName = pi.ProductSize != null ? pi.ProductSize.Name : null,
-            //                ProductColorId = pi.ProductColorId,
-            //                ColorName = pi.ProductColor != null ? pi.ProductColor.Name : null,
-            //                ProductGenderId = pi.ProductGenderId,
-            //                GenderName = pi.Product != null && pi.Product.ProductGender != null ? pi.Product.ProductGender.Name : null,
-            //                Quantity = pi.Quantity,
-            //                ProductInventoryId = pi.ProductInventoryId,
-            //                ImageDetail = _context.ProductImages
-            //                    .Where(d => d.ProductId == pi.ProductId)
-            //                    .Select(i => new ImageDetail
-            //                    {
-            //                        ImageId = i.Id,
-            //                        ImageData = i.ImageData,
-            //                        ImageName = i.ImageName ?? string.Empty
-            //                    })
-            //                    .FirstOrDefault()
-            //            })
-            //            .ToListAsync();
+        /// <summary>Re-send the requester email for an approved or rejected order (e.g. after a failed send).</summary>
+        [Authorize(Policy = Policies.Orders)]
+        [HttpPost("resend/{id}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Resend(int id)
+        {
+            var order = await _context.ProductOrders.AsNoTracking().FirstOrDefaultAsync(o => o.ProductOrderId == id);
+            if (order == null) return NotFound();
 
-            var order = model.ProductOrder;
-            var orderItems = model.OrderItems;
+            if (order.StatusId == OrderStatus.Rejected)
+                await TrySendAsync(id, o => _email.SendRejectedAsync(o), "the rejection email to the requester");
+            else if (order.StatusId == OrderStatus.Approved || order.StatusId == OrderStatus.Complete)
+                await TrySendAsync(id, o => _email.SendApprovedAsync(o), "the approval email to the requester");
+            else if (order.StatusId == OrderStatus.Submitted)
+                await TrySendAsync(id, o => _email.SendSubmittedAsync(o), "the approval-request email");
 
-            string orderUrl = $"https://clearstore.azurewebsites.net/product-orders/details/{order.ProductOrderId}";
-            string orderName = order.Recipient.Replace(" ", "-").ToLower();
-            string orderFileName = $"clearstore-order-{orderName}-{order.ProductOrderId}.pdf";
+            if (TempData["EmailWarning"] == null) TempData["Notice"] = "Email sent.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
 
-            using var interRegular = System.IO.File.OpenRead("wwwroot/fonts/Inter-Regular.ttf");
-            FontManager.RegisterFontWithCustomName("Inter-Regular", interRegular);
 
-            using var interBold = System.IO.File.OpenRead("wwwroot/fonts/Inter-Bold.ttf");
-            FontManager.RegisterFontWithCustomName("Inter-Bold", interBold);
-
-            var logo = SvgImage.FromFile("wwwroot/img/cp-logo-grouped.svg");
-
-            var document = Document.Create(container =>
+        private async Task TrySendAsync(int orderId, Func<ProductOrder, Task> send, string what)
+        {
+            try
             {
-                container.Page(page =>
-                {
-                    // defaults
-                    page.Size(PageSizes.A4.Portrait());
-                    page.Margin((float)0.5, Unit.Inch);
-                    page.DefaultTextStyle(t => t.FontSize(9).FontFamily("Inter-Regular"));
-
-                    // header
-                    page.Header()
-                        .ShowOnce()
-                        .Row(row =>
-                        {
-                            // clearplan logo and address
-                            row.ConstantItem(150).Column(col =>
-                            {
-                                col.Spacing(2);
-                                col.Item().Svg(logo).FitArea();
-                                col.Item().PaddingTop(10);
-                                col.Item().Text("2000 West Park Dr., Ste. 200");
-                                col.Item().Text("Westborough, MA 01581");
-                            });
-
-                            // spacer
-                            row.RelativeItem();
-
-                            // flex space
-                            row.RelativeItem().Column(col =>
-                            {
-                                col.Spacing(2);
-                                col.Item().Element(c => QuestExtensions.HeadingStyle(c, "Inter-Bold")).Text($"Order # {order.ProductOrderId}").AlignRight();
-                                col.Item().Text($"Order date {order.CreatedDate?.ToShortDateString()}").AlignRight();
-                            });
-                        });
-
-                    // content
-                    page.Content()
-                        .PaddingVertical(20)
-                        .Column(col =>
-                        {
-                            col.Spacing(1);
-
-                            col.Item()
-                                .PaddingBottom(10)
-                                .Text($"Shipping details: ")
-                                .FontFamily("Inter-Bold")
-                                .FontSize(12)
-                                .SemiBold();
-
-                            col.Item().Text(order.Recipient);
-                            col.Item().Text(order.Address);
-                            col.Item().Text($"{order.City.Trim()}, {order.State.Trim()} {order.ZipCode}");
-
-                            if (!string.IsNullOrWhiteSpace(order.PhoneNumber))
-                            {
-                                string phone = GeneralExtensions.FormatPhone(order.PhoneNumber);
-                                col.Item().Text($"{phone}");
-                            }
-
-                            if (!string.IsNullOrEmpty(order.Notes))
-                            {
-                                col.Item()
-                                    .PaddingTop(10)
-                                    .Text(text =>
-                                    {
-                                        text.Span("Notes: ").FontFamily("Inter-Bold");
-                                        text.Span($"{order.Notes}");
-                                    });
-                            }
-
-                            col.Item().PaddingVertical(20).Table(table =>
-                            {
-                                table.ColumnsDefinition(def =>
-                                {
-                                    def.ConstantColumn(150);
-                                    def.RelativeColumn();
-                                });
-
-                                if (orderItems.Any())
-                                {
-                                    foreach (var item in orderItems)
-                                    {
-                                        string quantity = item.Quantity != null ? item.Quantity.Value.ToString() : "N/A";
-
-                                        table.Cell().Element(cell =>
-                                        {
-                                            if (item.ImageDetail != null && item.ImageDetail.ImageData != null)
-                                            {
-                                                cell.AlignCenter()
-                                                    .Height(150)
-                                                    .Padding(10)
-                                                    .Image(item.ImageDetail.ImageData)
-                                                    .FitArea();
-                                            }
-                                            else
-                                            {
-                                                Color[] colors = { Colors.Grey.Lighten2, Colors.White };
-                                                cell.BackgroundLinearGradient(45, colors);
-                                            }
-                                        });
-
-
-                                        table.Cell()
-                                            .ShowEntire()
-                                            .PaddingVertical(10)
-                                            .PaddingHorizontal(20)
-                                            .Text(t =>
-                                            {
-                                                t.ParagraphSpacing(4);
-                                                t.Line($"{item.ProductName}")
-                                                    .FontFamily("Inter-Bold")
-                                                    .FontSize(12)
-                                                    .SemiBold();
-
-                                                t.Line($"Color: {item.ColorName ?? "N/A"}");
-                                                t.Line($"Size: {item.SizeName ?? "N/A"}");
-                                                t.Line($"Gender: {item.GenderName ?? "N/A"}");
-                                                t.Line($"Quantity: {quantity}");
-                                            });
-                                    }
-                                }
-                            });
-                        });
-
-                    // footer
-                    page.Footer()
-                        .Padding(10)
-                        .Column(col =>
-                        {
-                            col.Item().Text(t =>
-                            {
-                                t.Span("To view the web version, please visit ");
-                                t.Hyperlink(orderUrl, orderUrl)
-                                    .FontColor(Colors.Blue.Medium)
-                                    .Underline();
-                            });
-                        });
-                });
-            });
-
-            byteArray = document.GeneratePdf();
-
-            return byteArray;
-
-            //StringBuilder body = new StringBuilder();
-            //body.AppendLine($"<p>A new ClearStore order has been placed for <b>{order.Recipient}</b>. Please see the attached invoice with the order details.</p>");
-            //body.AppendLine($"<p><a href=\"{orderUrl}\">{orderUrl}</a></p>");
-
-            //var email = new Microsoft.Graph.Me.SendMail.SendMailPostRequestBody
-            //{
-            //    Message = new Message
-            //    {
-            //        Subject = $"New ClearStore order for {order.Recipient}",
-            //        Body = new ItemBody
-            //        {
-            //            ContentType = BodyType.Html,
-            //            Content = body.ToString()
-            //        },
-            //        ToRecipients = new List<Recipient>()
-            //        {
-            //            new Recipient 
-            //            { 
-            //                EmailAddress = new EmailAddress 
-            //                { 
-            //                    Address = "markhughes@clearplanconsulting.com" 
-            //                } 
-            //            }
-            //        },
-            //        Attachments = new List<Attachment>
-            //        {
-            //            new FileAttachment
-            //            {
-            //                OdataType = "#microsoft.graph.fileAttachment",
-            //                Name = orderFileName,
-            //                ContentType = "application/pdf",
-            //                ContentBytes = byteArray
-            //            }
-            //        },
-            //        Importance = Importance.Normal
-            //    },
-            //    SaveToSentItems = true
-            //};
-
-            //await _client.Me.SendMail.PostAsync(email);
+                var order = await _context.ProductOrders.AsNoTracking().FirstAsync(o => o.ProductOrderId == orderId);
+                await send(order);
+            }
+            catch (Exception ex)
+            {
+                TempData["EmailWarning"] = $"The status was saved, but {what} could not be sent ({ex.Message}). Use \"Resend email\" to try again.";
+            }
         }
     }
 }

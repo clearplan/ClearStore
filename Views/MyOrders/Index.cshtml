@@ -1,4 +1,4 @@
-@model List<ClearStore.ViewModels.MyOrderRow>
+﻿@model List<ClearStore.ViewModels.MyOrderRow>
 @{
     ViewData["Title"] = "My Orders";
 }
@@ -11,6 +11,8 @@
                 <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
             </div>
         </header>
+        @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
+        @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
         <section class="cp-region">
             @if (!Model.Any())
             {
@@ -34,7 +36,14 @@
                             <tr>
                                 <td>@o.OrderId</td>
                                 <td>@o.Created?.ToString("MMM d, yyyy")</td>
-                                <td>@o.Status.Trim()</td>
+                                <td>
+                                    @o.Status.Trim()
+                                    @if (!string.IsNullOrWhiteSpace(o.RejectionNote)) { <div class="fs-14"><b>Note:</b> @o.RejectionNote</div> }
+                                    @if (o.CanCancel)
+                                    {
+                                        <form asp-action="Cancel" asp-route-id="@o.OrderId" method="post" onsubmit="return confirm('Cancel this order?');">@Html.AntiForgeryToken()<button class="cp-button compact filled warning" type="submit">Cancel order</button></form>
+                                    }
+                                </td>
                                 <td>
                                     @foreach (var l in o.Lines)
                                     {

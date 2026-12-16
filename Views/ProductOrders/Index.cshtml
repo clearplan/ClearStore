@@ -1,6 +1,10 @@
-﻿@model IEnumerable<ClearStore.Models.ProductOrder>
+@using ClearStore.Models
+@model IEnumerable<ClearStore.Models.ProductOrder>
 @{
     ViewData["Title"] = "Product Orders";
+    var counts = (Dictionary<int, int>)ViewBag.Counts;
+    int? current = ViewBag.Status as int?;
+    int Count(int id) => counts.TryGetValue(id, out var n) ? n : 0;
 }
 
 <div class="cp-view-container view-xl">
@@ -11,11 +15,23 @@
                 <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
             </div>
         </header>
+        @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
+        @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
+
+        <div class="hstack gap-md" style="flex-wrap:wrap;margin-bottom:1rem">
+            <a asp-action="Index" class="cp-button compact @(current == null ? "filled blue" : "gray")">All (@counts.Values.Sum())</a>
+            @foreach (var s in OrderStatus.All)
+            {
+                <a asp-action="Index" asp-route-status="@s.Id" class="cp-button compact @(current == s.Id ? "filled blue" : "gray")">@s.Name (@Count(s.Id))</a>
+            }
+        </div>
+
         <section class="cp-section">
             <table class="cp-table compact contrast">
                 <thead>
                     <tr>
-                        <th>Order Id</th>
+                        <th>Order</th>
+                        <th>Status</th>
                         <th>Name</th>
                         <th>Address</th>
                         <th>City</th>
@@ -25,14 +41,14 @@
                         <th>Created</th>
                     </tr>
                 </thead>
+                <tbody>
                 @foreach (var order in Model)
                 {
                     var phoneNumber = ClearStore.Extensions.GeneralExtensions.FormatPhone(order.PhoneNumber) ?? "N/A";
                     <tr>
-                        <td>@order.ProductOrderId</td>
-                        <td>
-                            <a asp-action="Details" asp-route-id="@order.ProductOrderId" class="link">@order.Recipient</a>
-                        </td>
+                        <td><a asp-action="Details" asp-route-id="@order.ProductOrderId" class="link">#@order.ProductOrderId</a></td>
+                        <td>@OrderStatus.Name(order.StatusId)</td>
+                        <td><a asp-action="Details" asp-route-id="@order.ProductOrderId" class="link">@order.Recipient</a></td>
                         <td>@order.Address</td>
                         <td>@order.City</td>
                         <td>@order.State</td>
@@ -41,6 +57,7 @@
                         <td>@order.CreatedDate</td>
                     </tr>
                 }
+                </tbody>
             </table>
         </section>
     </div>

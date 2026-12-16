@@ -1,130 +1,118 @@
-﻿@model ClearStore.ViewModels.ProductOrderDetailModel
-
+@using ClearStore.Models
+@using ClearStore.Extensions
+@model ClearStore.ViewModels.ProductOrderDetailModel
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService Auth
 @{
-    ViewData["Title"] = "Order details";
+    var o = Model.ProductOrder;
+    ViewData["Title"] = $"Order #{o.ProductOrderId}";
+    var vendorRows = (HashSet<int>)ViewBag.VendorRows;
+    var canApprove = (await Auth.AuthorizeAsync(User, "cap:ApproveOrders")).Succeeded;
+    var canProcess = (await Auth.AuthorizeAsync(User, "cap:ProcessOrders")).Succeeded;
+    var status = o.StatusId ?? OrderStatus.Submitted;
 }
 
 <div class="cp-view-container view-lg">
     <div class="cp-view-content">
         <header class="cp-view-header">
-            <h1>@ViewData["Title"]</h1>
+            <h1>@ViewData["Title"] <small>– @OrderStatus.Name(status)</small></h1>
             <div class="hstack gap">
                 <a asp-action="Index" class="cp-button gray">Back to orders</a>
             </div>
         </header>
-        <div class="cp-region">
-            @if (Model.ProductOrderItems.Any())
-            {
-                <div class="cp-cards card-grid card-fill">
-                    @foreach (var item in Model.ProductOrderItems)
-                    {
-                        <div class="cp-card">
-                            <div class="card-body">
-                                <div class="vstack gap-md space-between tall">
-                                    <div>
-                                        @if (item.ImageDetail != null && item.ImageDetail.ImageData != null)
-                                        {
-                                            <div class="thumbnail thumbnail-md">
-                                                <img src="@Url.Action("GetImage", "Images", new { id = item.ImageDetail.ImageId })"
-                                                     class="full tall fit-contain"
-                                                     alt="@item.ProductName" />
-                                            </div>
-                                        }
-                                        <br />
-                                        <h5>@item.ProductName</h5>
-                                    </div>
-                                    <div>
-                                        <dl class="title-sm gap-md fs-14">
-                                            <dt>Color</dt>
-                                            <dd>@(item.ColorName ?? "N/A")</dd>
-                                            <dt>Size</dt>
-                                            <dd>@(item.SizeName ?? "N/A")</dd>
-                                            <dt>Gender</dt>
-                                            <dd>@(item.GenderName ?? "N/A")</dd>
-                                            <dt>Quantity</dt>
-                                            <dd>@item.Quantity</dd>
-                                        </dl>
-                                    </div>
-                                    <div>
-                                        <button type="button" class="cp-button filled warning compact" data-item="@item.ProductItemId">Remove</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    }
-                </div>
-            }
-            <form asp-action="Details" method="post">
-                <input type="hidden" asp-for="ProductOrder.ProductOrderId" />
-                <input type="hidden" asp-for="ProductOrder.ProductCartId" />
-                <input type="hidden" asp-for="ProductOrder.CreatedDate" />
-                <input type="hidden" asp-for="ProductOrder.ModifiedDate" value="@DateTime.UtcNow" />
-                <input type="hidden" asp-for="ProductOrder.Email" />
-                <fieldset class="cp-fieldset">
-                    <legend>Employee details</legend>
-                    <div class="cp-field-row">
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.Recipient" class="cp-field-label">Recipient</label>
-                            <input asp-for="ProductOrder.Recipient" class="cp-field" readonly />
-                        </div>
-                    </div>
-                    <div class="cp-field-row">
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.Address" class="cp-field-label"></label>
-                            <input asp-for="ProductOrder.Address" class="cp-field" readonly />
-                        </div>
-                    </div>
-                    <div class="cp-field-row">
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.City" class="cp-field-label"></label>
-                            <input asp-for="ProductOrder.City" class="cp-field" readonly />
-                        </div>
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.State" class="cp-field-label"></label>
-                            <input asp-for="ProductOrder.State" class="cp-field" readonly />
-                        </div>
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.ZipCode" class="cp-field-label"></label>
-                            <input asp-for="ProductOrder.ZipCode" class="cp-field" readonly />
-                        </div>
-                    </div>
-                    <div class="cp-field-row">
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.PhoneNumber" class="cp-field-label"></label>
-                            <input asp-for="ProductOrder.PhoneNumber" class="cp-field" readonly />
-                        </div>
-                        <div class="spacer"></div>
-                    </div>
-                    <div class="cp-field-row">
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.Notes" class="cp-field-label"></label>
-                            <input asp-for="ProductOrder.Notes" class="cp-field" readonly />
-                        </div>
-                    </div>
-                    <div class="cp-field-row fill">
-                        <div class="cp-field-group">
-                            <label asp-for="ProductOrder.StatusId" class="cp-field-label required">Status</label>
-                            <select asp-for="ProductOrder.StatusId" class="cp-field">
-                                <option value="1">Processed</option>
-                                <option value="2">Pending</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="cp-field-actions">
-                        <button type="submit" role="button" class="cp-button filled">Update</button>
-                    </div>
-                </fieldset>
-            </form>
-        </div>
-        <div class="cp-frame">
-            <div class="fw-600 fs-1">Administrators only</div>
-            <div class="vgutter">
-                <button type="button" class="cp-button warning filled" data-delete="@Model.ProductOrder.ProductOrderId">Delete order</button>
+
+        @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
+        @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
+        @if (ViewBag.EmailWarning != null)
+        {
+            <div class="cp-notice caution compact">
+                <p>@ViewBag.EmailWarning</p>
+                <form asp-action="Resend" asp-route-id="@o.ProductOrderId" method="post">@Html.AntiForgeryToken()<button class="cp-button compact filled blue" type="submit">Resend email</button></form>
             </div>
+        }
+
+        @if (status == OrderStatus.Submitted && canApprove)
+        {
+            <section class="cp-frame">
+                <h3>Waiting for approval</h3>
+                <div class="hstack gap-md" style="align-items:start;flex-wrap:wrap">
+                    <form asp-action="Approve" asp-route-id="@o.ProductOrderId" method="post">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="cp-button filled green">Approve order</button>
+                    </form>
+                    <form asp-action="Reject" asp-route-id="@o.ProductOrderId" method="post" class="vstack gap-md" style="min-width:24rem">
+                        @Html.AntiForgeryToken()
+                        <label class="cp-field-label required" for="note">Rejection note (sent to @o.Recipient)</label>
+                        <textarea id="note" name="note" class="cp-field" rows="3" required maxlength="2000" placeholder="Explain why this order can't be fulfilled"></textarea>
+                        <div><button type="submit" class="cp-button filled warning" onclick="return confirm('Reject this order? The requester will be emailed your note and stock will be returned.');">Reject order</button></div>
+                    </form>
+                </div>
+            </section>
+        }
+        else if (status == OrderStatus.Submitted)
+        {
+            <div class="cp-notice info compact"><p>This order is waiting for someone with the <b>Approve orders</b> capability.</p></div>
+        }
+        else if (status == OrderStatus.Approved && canProcess)
+        {
+            <section class="cp-frame">
+                <h3>Approved by @o.ApprovedBy on @o.ApprovedDate?.ToString("MMM d, yyyy h:mm tt") UTC</h3>
+                <div class="hstack gap-md">
+                    <form asp-action="Complete" asp-route-id="@o.ProductOrderId" method="post">@Html.AntiForgeryToken()<button class="cp-button filled blue" type="submit">Mark complete</button></form>
+                    <form asp-action="Resend" asp-route-id="@o.ProductOrderId" method="post">@Html.AntiForgeryToken()<button class="cp-button gray" type="submit">Resend approval email</button></form>
+                </div>
+            </section>
+        }
+        else if (status == OrderStatus.Rejected)
+        {
+            <section class="cp-frame">
+                <h3>Rejected by @o.RejectedBy on @o.RejectedDate?.ToString("MMM d, yyyy h:mm tt") UTC</h3>
+                <p><b>Note sent to requester:</b> @o.RejectionNote</p>
+                <form asp-action="Resend" asp-route-id="@o.ProductOrderId" method="post">@Html.AntiForgeryToken()<button class="cp-button gray compact" type="submit">Resend email</button></form>
+            </section>
+        }
+        else if (status == OrderStatus.Cancelled)
+        {
+            <div class="cp-notice info compact"><p>Cancelled by @o.CancelledBy on @o.CancelledDate?.ToString("MMM d, yyyy h:mm tt") UTC. Stock was returned.</p></div>
+        }
+        else if (status == OrderStatus.Complete && !o.IsLegacy)
+        {
+            <div class="cp-notice green compact"><p>Completed by @o.CompletedBy on @o.CompletedDate?.ToString("MMM d, yyyy h:mm tt") UTC.</p></div>
+        }
+
+        <div class="cp-region">
+            <h3>Items</h3>
+            <table class="cp-table compact">
+                <thead><tr><th></th><th>Item</th><th>Size</th><th>Color</th><th>Gender</th><th>Qty</th><th>Ships from</th></tr></thead>
+                <tbody>
+                @foreach (var item in Model.ProductOrderItems)
+                {
+                    <tr>
+                        <td style="width:4.5rem">
+                            @if (item.ImageDetail?.ImageData != null)
+                            {
+                                <div class="thumbnail thumbnail-xs"><img src="@Url.Action("GetImage", "Images", new { id = item.ImageDetail.ImageId })" class="full tall fit-contain" alt="" loading="lazy" /></div>
+                            }
+                        </td>
+                        <td>@item.ProductName</td>
+                        <td>@(item.SizeName ?? "–")</td>
+                        <td>@(item.ColorName ?? "–")</td>
+                        <td>@(item.GenderName ?? "–")</td>
+                        <td>@item.Quantity</td>
+                        <td>@(item.ProductInventoryId != null && vendorRows.Contains(item.ProductInventoryId.Value) ? "JNI" : "Westborough")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+
+            <h3 style="margin-top:1.5rem">Ship to</h3>
+            <dl class="title-sm gap-md">
+                <dt>Recipient</dt><dd>@o.Recipient</dd>
+                <dt>Address</dt><dd>@o.Address<br />@o.City, @o.State?.Trim() @o.ZipCode</dd>
+                <dt>Phone</dt><dd>@(GeneralExtensions.FormatPhone(o.PhoneNumber) ?? "–")</dd>
+                <dt>Ordered by</dt><dd>@o.Email</dd>
+                <dt>Placed</dt><dd>@o.CreatedDate?.ToString("MMM d, yyyy h:mm tt")</dd>
+                @if (!string.IsNullOrWhiteSpace(o.Notes)) { <dt>Notes</dt><dd>@o.Notes</dd> }
+            </dl>
         </div>
     </div>
 </div>
-
-@section Scripts {
-    <script type="module" src="~/js/orders/details.js" asp-append-version="true"></script>
-}

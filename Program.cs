@@ -44,6 +44,8 @@ builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHand
 builder.Services.AddScoped<ClearStore.Services.AuditService>();
 builder.Services.AddScoped<ClearStore.Services.SettingsService>();
 builder.Services.AddScoped<ClearStore.Services.NotificationService>();
+builder.Services.AddScoped<ClearStore.Services.OrderWorkflowService>();
+builder.Services.AddScoped<ClearStore.Services.OrderEmailService>();
 
 builder.Services.AddAuthorization(options =>
 {

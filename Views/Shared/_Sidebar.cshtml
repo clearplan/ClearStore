@@ -1,4 +1,6 @@
-﻿<ul class="cp-link-list">
+﻿@inject ClearStore.Data.StoreContext Db
+@using Microsoft.EntityFrameworkCore
+<ul class="cp-link-list">
     <li class="list-label">
         <a asp-controller="Home" asp-action="Index" class="link">Home</a>
     </li>
@@ -15,6 +17,7 @@
         var canOrders = canEnter && await Can("orders");
         var canAdmins = canEnter && await Can("cap:ManageAdmins");
         var canSettings = canEnter && await Can("cap:ManageSettings");
+        var waiting = canOrders ? await Db.ProductOrders.CountAsync(o => o.StatusId == ClearStore.Models.OrderStatus.Submitted) : 0;
     }
     @if (canCatalog || canOrders || canAdmins || canSettings)
     {
@@ -33,7 +36,7 @@
         }
         @if (canOrders)
         {
-            <li><a asp-controller="ProductOrders" asp-action="Index" class="link">Orders</a></li>
+            <li><a asp-controller="ProductOrders" asp-action="Index" class="link">Orders@(waiting > 0 ? $" ({waiting})" : "")</a></li>
         }
         @if (canAdmins)
         {
