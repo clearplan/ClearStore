@@ -29,6 +29,9 @@ namespace ClearStore.Models
 
         public int? ProductInventoryId { get; set; }
 
+        /// <summary>True once stock for this line was taken out of inventory at order submit (so it can be restored on reject/cancel).</summary>
+        public bool StockDeducted { get; set; }
+
 
         [ForeignKey(nameof(ProductId))]
         public virtual Product? Product { get; set; }

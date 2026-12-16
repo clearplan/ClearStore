@@ -16,6 +16,12 @@
                 <p><b>Cart error: </b>You must add items to your cart before placing an order.</p>
             </div>
         }
+        @if (ViewBag.OrderEmailFailed == true)
+        {
+            <div class="cp-notice caution compact">
+                <p><b>Your order was placed,</b> but the notification email could not be sent. The store team can still see it in the order list.</p>
+            </div>
+        }
         @if (ViewBag.ItemAdded == true)
         {
             <div class="cp-notice green compact">

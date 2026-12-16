@@ -17,5 +17,8 @@ namespace ClearStore.Models
         public string? Location { get; set; } = null!;
 
         public bool CanShip { get; set; }
+
+        /// <summary>Third-party vendor (e.g. JNI): fulfils items directly, no quantity tracking.</summary>
+        public bool IsVendor { get; set; }
     }
 }

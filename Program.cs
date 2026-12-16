@@ -15,6 +15,7 @@ using System.Text.Json.Serialization;
 var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(args);
 
 builder.Services.AddMemoryCache();
+builder.Services.AddScoped<ClearStore.Services.StockService>();
 
 var initialScopes = builder.Configuration["MicrosoftGraph:Scopes"]?.Split(' ');
 

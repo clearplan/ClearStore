@@ -28,6 +28,9 @@ namespace ClearStore.Models
 
         public bool? IsVisible { get; set; }
 
+        /// <summary>For vendor-office rows only: can this item currently be ordered? (Quantity is ignored for vendors.)</summary>
+        public bool IsAvailable { get; set; } = true;
+
         [JsonIgnore]
         public Product? Product { get; set; }
 

@@ -47,6 +47,7 @@
                     <h4>Item details</h4>
                     <p>@Model.Product.Description</p>
                     <form asp-action="Details">
+                        <div asp-validation-summary="ModelOnly" class="cp-notice error compact"></div>
                         <input type="hidden" asp-for="UserId" />
                         <input type="hidden" asp-for="Product.Id" />
                         <input type="hidden" asp-for="Product.Name" />
@@ -64,10 +65,10 @@
                                 @for (int c = 0; c < Model.ProductColors.Count; c++)
                                 {
                                     var color = Model.ProductColors[c];
-                                    var colorSizes = Model.Product.ProductInventory.Where(d => d.ProductColorId == color.Id).Select(s => new
+                                    var colorSizes = Model.Variants.Where(d => d.ColorId == color.Id).Select(s => new
                                     {
-                                        sizeId = s.ProductSizeId,
-                                        quantity = s.Quantity ?? 0
+                                        sizeId = s.SizeId,
+                                        quantity = s.Quantity
                                     });
 
                                     string colorId = $"color_{color.Id}";
@@ -117,7 +118,8 @@
                         <div class="cp-field-row fill-columns">
                             <div class="cp-field-group">
                                 <label for="Quantity" class="cp-field-label">Quantity</label>
-                                <input type="number" asp-for="Quantity" class="cp-field" data-quantity />
+                                <input type="number" min="1" asp-for="Quantity" class="cp-field" data-quantity data-max-quantity="@Model.MaxQuantity" />
+                                <span asp-validation-for="Quantity" class="text-danger"></span>
                             </div>
                         </div>
                         <div class="cp-field-actions">

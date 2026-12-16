@@ -8,6 +8,7 @@ namespace ClearStore.Controllers.Api
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "storeadmins")]
     public class ApiInventoryController : ControllerBase
     {
         private readonly StoreContext _context;

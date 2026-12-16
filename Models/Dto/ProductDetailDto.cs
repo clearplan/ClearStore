@@ -26,6 +26,9 @@
 
         public int? ProductInventoryId { get; set; }
 
+        /// <summary>Most the user could order of this line right now (null = unknown).</summary>
+        public int? MaxAvailable { get; set; }
+
         // to be deleted
         public byte[]? Image { get; set; }
 

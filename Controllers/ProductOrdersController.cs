@@ -3,6 +3,7 @@ using ClearStore.Extensions;
 using ClearStore.Models;
 using ClearStore.Models.Dto;
 using ClearStore.Security;
+using ClearStore.Services;
 using ClearStore.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -28,13 +29,15 @@ namespace ClearStore.Controllers
     {
         private readonly StoreContext _context;
         private readonly GraphServiceClient _client;
+        private readonly StockService _stock;
         private readonly string adminEmail = "jodygoldenberg@clearplanconsulting.com";
         private readonly string chelseyEmail = "chelseymoore@clearplanconsulting.com";
 
-        public ProductOrdersController(StoreContext context, GraphServiceClient client)
+        public ProductOrdersController(StoreContext context, GraphServiceClient client, StockService stock)
         {
             _context = context;
             _client = client;
+            _stock = stock;
         }
 
         [Authorize(Policy = "storeadmins")]
@@ -122,53 +125,115 @@ namespace ClearStore.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(int cartId, ProductOrderModel model)
         {
-            using var transaction = await _context.Database.BeginTransactionAsync();
+            var userId = ((ClaimsPrincipal)User).FindFirst("uid")?.Value;
 
-            try
+            // the cart comes from the route and must belong to the signed-in user (never from the posted form)
+            var ownCart = await _context.ProductCarts
+                .FirstOrDefaultAsync(d => d.ProductCartId == cartId && d.Status == 1 && d.UserId == userId);
+
+            if (ownCart == null)
             {
-                if (ModelState.IsValid)
+                return RedirectToAction("Index", "Home");
+            }
+
+            if (model.ProductOrder != null)
+            {
+                model.ProductOrder.ProductCartId = ownCart.ProductCartId;
+            }
+
+            if (ModelState.IsValid)
+            {
+                var committed = false;
+                using var transaction = await _context.Database.BeginTransactionAsync();
+
+                try
                 {
-                    var cart = await _context.ProductCarts
-                        .Where(d => d.ProductCartId == model.ProductOrder.ProductCartId)
-                        .FirstOrDefaultAsync();
+                    // stock is checked and subtracted atomically here (see StockService)
+                    var problems = await _stock.DeductForCartAsync(ownCart.ProductCartId);
 
-                    if (cart != null)
+                    if (problems.Count > 0)
                     {
-                        cart.Status = 2;
+                        await transaction.RollbackAsync();
+                        foreach (var problem in problems)
+                        {
+                            ModelState.AddModelError(string.Empty, problem);
+                        }
+                        ModelState.AddModelError(string.Empty, "Please update your cart and try again. Nothing was ordered and nothing was subtracted from stock.");
                     }
+                    else
+                    {
+                        ownCart.Status = 2;
 
-                    await _context.ProductOrders.AddAsync(model.ProductOrder);
-                    await _context.SaveChangesAsync();
-                    
-                    await SendConfirmationEmailAsync(model);
-                    
-                    await transaction.CommitAsync();
+                        await _context.ProductOrders.AddAsync(model.ProductOrder!);
+                        await _context.SaveChangesAsync();
+                        await transaction.CommitAsync();
+                        committed = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    await transaction.RollbackAsync();
+                    ModelState.AddModelError(string.Empty, $"An error occurred placing this order: {ex.Message}");
+                }
+
+                if (committed)
+                {
+                    // the order is already saved: an email problem must not undo it
+                    try
+                    {
+                        await SendConfirmationEmailAsync(model);
+                    }
+                    catch (Exception)
+                    {
+                        TempData["OrderEmailFailed"] = true;
+                    }
 
                     TempData["OrderComplete"] = true;
                     return RedirectToAction("Index", "Home");
                 }
             }
-            catch (Exception ex)
-            {
-                ModelState.AddModelError(string.Empty, $"An error occurred placing this order: {ex.Message}");
-                return View(model);
-            }
 
+            // redisplay the checkout form
+            _context.ChangeTracker.Clear();
             var userCart = await _context.ProductCarts
                 .Where(d => d.ProductCartId == cartId && d.Status == 1)
                 .Include(d => d.ProductItems)
-                .OrderByDescending(d => d.ProductCartId)
                 .FirstOrDefaultAsync();
 
             model.ProductCart = userCart;
+            model.OrderItems = await BuildOrderItemsAsync(cartId);
 
             var user = (ClaimsPrincipal)User;
-            var emailAddress = user.FindFirst("preferred_username")?.Value;
-
-            ViewBag.EmailAddress = emailAddress;
+            ViewBag.EmailAddress = user.FindFirst("preferred_username")?.Value;
 
             return View(model);
         }
+
+
+        private Task<List<ProductDetailDto>> BuildOrderItemsAsync(int cartId) =>
+            _context.ProductItems
+                .Where(pi => pi.ProductCartId == cartId)
+                .Select(pi => new ProductDetailDto
+                {
+                    ProductCartId = pi.ProductCartId,
+                    ProductItemId = pi.ProductItemId,
+                    ProductId = pi.ProductId,
+                    ProductName = pi.Product != null ? pi.Product.Name : null,
+                    ProductSizeId = pi.ProductSizeId,
+                    SizeName = pi.ProductSize != null ? pi.ProductSize.Name : null,
+                    ProductColorId = pi.ProductColorId,
+                    ColorName = pi.ProductColor != null ? pi.ProductColor.Name : null,
+                    ProductGenderId = pi.ProductGenderId,
+                    GenderName = pi.Product != null && pi.Product.ProductGender != null ? pi.Product.ProductGender.Name : null,
+                    Quantity = pi.Quantity,
+                    ProductInventoryId = pi.ProductInventoryId,
+                    Image = _context.ProductImages.Where(d => d.ProductId == pi.ProductId).Select(i => i.ImageData).FirstOrDefault(),
+                    ImageDetail = _context.ProductImages
+                        .Where(d => d.ProductId == pi.ProductId)
+                        .Select(i => new ImageDetail { ImageId = i.Id, ImageData = i.ImageData, ImageName = i.ImageName ?? string.Empty })
+                        .FirstOrDefault()
+                })
+                .ToListAsync();
 
 
         [Authorize(Policy = "storeadmins")]

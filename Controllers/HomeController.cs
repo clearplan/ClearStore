@@ -1,6 +1,7 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Models;
 using ClearStore.Models.Dto;
+using ClearStore.Services;
 using ClearStore.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,12 +19,14 @@ namespace ClearStore.Controllers
         private readonly StoreContext _context;
         private readonly GraphServiceClient _client;
         private readonly IConfiguration _config;
+        private readonly StockService _stock;
 
-        public HomeController(StoreContext context, GraphServiceClient client, IConfiguration config)
+        public HomeController(StoreContext context, GraphServiceClient client, IConfiguration config, StockService stock)
         {
             _context = context;
             _client = client;
             _config = config;
+            _stock = stock;
         }
 
         public async Task<IActionResult> Index(bool? isApparel = null)
@@ -36,7 +39,8 @@ namespace ClearStore.Controllers
                 .Include(d => d.ProductGender)
                 .AsNoTracking()
                 .Where(p => _context.ProductInventory
-                    .Any(pi => pi.ProductId == p.Id && pi.Quantity > 0 && pi.IsVisible == true))
+                    .Any(pi => pi.ProductId == p.Id && pi.IsVisible == true
+                        && ((pi.ProductOffice != null && pi.ProductOffice.IsVendor) ? pi.IsAvailable : pi.Quantity > 0)))
                 .Select(p => new ProductDto
                 {
                     Product = p,
@@ -63,6 +67,7 @@ namespace ClearStore.Controllers
             ViewBag.OrderComplete = TempData["OrderComplete"] as bool?;
             ViewBag.CartCountError = TempData["CartCountError"] as bool?;
             ViewBag.ItemAdded = TempData["ItemAdded"] as bool?;
+            ViewBag.OrderEmailFailed = TempData["OrderEmailFailed"] as bool?;
             ViewBag.IsApparel = isApparel;
 
             var productGenders = await _context.ProductGenders
@@ -96,82 +101,108 @@ namespace ClearStore.Controllers
         [Route("details/{id}")]
         public async Task<IActionResult> Details(int id, ProductDetailModel model)
         {
-            using var transaction = await _context.Database.BeginTransactionAsync();
-            try
+            // never trust the posted user id / product id
+            var userId = User.FindFirst("uid")?.Value;
+            if (string.IsNullOrEmpty(userId))
             {
-                if (ModelState.IsValid)
+                return Forbid();
+            }
+
+            if (model.Quantity < 1)
+            {
+                ModelState.AddModelError(nameof(model.Quantity), "Enter a quantity of at least 1.");
+            }
+
+            if (ModelState.IsValid)
+            {
+                using var transaction = await _context.Database.BeginTransactionAsync();
+                try
                 {
-                    var cart = _context.ProductCarts.Where(d => d.UserId == model.UserId && d.Status == 1).FirstOrDefault();
+                    var cart = await _context.ProductCarts
+                        .FirstOrDefaultAsync(d => d.UserId == userId && d.Status == 1);
 
-                    var productItem = new ProductItem
-                    {
-                        ProductId = model.Product.Id,
-                        UserId = model.UserId,
-                        Quantity = model.Quantity
-                    };
+                    // what is already in the cart for this exact variant counts against stock too
+                    var existingLines = cart == null
+                        ? new List<ProductItem>()
+                        : await _context.ProductItems
+                            .Where(p => p.ProductCartId == cart.ProductCartId
+                                        && p.ProductId == id
+                                        && p.ProductColorId == model.SelectedColorId
+                                        && p.ProductSizeId == model.SelectedSizeId)
+                            .ToListAsync();
+                    var alreadyInCart = existingLines.Sum(p => p.Quantity ?? 0);
+                    var wanted = alreadyInCart + model.Quantity;
 
-                    if (cart != null)
+                    var inventoryItem = await _stock.ResolveAsync(id, model.SelectedColorId, model.SelectedSizeId, wanted);
+
+                    if (inventoryItem == null)
                     {
-                        productItem.ProductCartId = cart.ProductCartId;
+                        var rows = await _context.ProductInventory.Include(i => i.ProductOffice)
+                            .Where(i => i.ProductId == id && i.IsVisible == true
+                                        && i.ProductColorId == model.SelectedColorId
+                                        && i.ProductSizeId == model.SelectedSizeId)
+                            .ToListAsync();
+                        var max = StockService.MaxFor(rows);
+                        var msg = max <= 0
+                            ? "Sorry, that item is out of stock."
+                            : alreadyInCart > 0
+                                ? $"Only {max} available, and you already have {alreadyInCart} in your cart."
+                                : $"Only {max} available.";
+                        ModelState.AddModelError(nameof(model.Quantity), msg);
                     }
                     else
                     {
-                        var newCart = new ProductCart
+                        if (cart == null)
                         {
-                            UserId = model.UserId,
-                            Status = 1,
-                            CartGuid = Guid.NewGuid().ToString()
-                        };
+                            cart = new ProductCart { UserId = userId, Status = 1, CartGuid = Guid.NewGuid().ToString() };
+                            await _context.ProductCarts.AddAsync(cart);
+                            await _context.SaveChangesAsync();
+                        }
 
-                        await _context.ProductCarts.AddAsync(newCart);
+                        var line = existingLines.FirstOrDefault(p => p.ProductInventoryId == inventoryItem.Id);
+                        if (line != null)
+                        {
+                            line.Quantity = (line.Quantity ?? 0) + model.Quantity;
+                        }
+                        else
+                        {
+                            await _context.ProductItems.AddAsync(new ProductItem
+                            {
+                                ProductId = id,
+                                UserId = userId,
+                                Quantity = model.Quantity,
+                                ProductCartId = cart.ProductCartId,
+                                ProductColorId = model.SelectedColorId,
+                                ProductSizeId = model.SelectedSizeId,
+                                ProductInventoryId = inventoryItem.Id
+                            });
+                        }
+
+                        // note: stock is NOT reserved here; it is checked again and subtracted when the order is submitted
                         await _context.SaveChangesAsync();
+                        await transaction.CommitAsync();
 
-                        productItem.ProductCartId = newCart.ProductCartId;
+                        TempData["ItemAdded"] = true;
+                        return RedirectToAction(nameof(Index));
                     }
-
-                    int? sizeId = model.SelectedSizeId;
-                    int? colorId = model.SelectedColorId;
-
-                    var productInventory = _context.ProductInventory.Where(d => d.ProductId == model.Product.Id).AsQueryable();
-
-                    if (colorId != null)
-                    {
-                        productItem.ProductColorId = colorId;
-                        productInventory = productInventory.Where(d => d.ProductColorId == colorId);
-                    }
-                    if (sizeId != null)
-                    {
-                        productItem.ProductSizeId = sizeId;
-                        productInventory = productInventory.Where(d => d.ProductSizeId == sizeId);
-                    }
-
-                    var inventoryItem = productInventory.FirstOrDefault();
-
-                    if (inventoryItem != null)
-                    {
-                        productItem.ProductInventoryId = inventoryItem.Id;
-                        inventoryItem.Quantity -= productItem.Quantity;
-                    }
-
-                    await _context.ProductItems.AddAsync(productItem);
-
-                    await _context.SaveChangesAsync();
-                    await transaction.CommitAsync();
-
-                    TempData["ItemAdded"] = true;
-                    return RedirectToAction(nameof(Index));
+                }
+                catch (Exception error)
+                {
+                    await transaction.RollbackAsync();
+                    ModelState.AddModelError(string.Empty, error.Message);
                 }
             }
-            catch (Exception error)
-            {
-                await transaction.RollbackAsync();
-                ModelState.AddModelError(string.Empty, error.Message);
-                return View(model);
-            }
 
-            model = await BuildProductDetailModelAsync(id);
+            var errors = ModelState.Where(m => m.Value?.Errors.Count > 0).ToDictionary(m => m.Key, m => m.Value!.Errors.Select(e => e.ErrorMessage).ToList());
+            var rebuilt = await BuildProductDetailModelAsync(id);
+            rebuilt.SelectedColorId = model.SelectedColorId;
+            rebuilt.SelectedSizeId = model.SelectedSizeId;
+            ModelState.Clear();
+            foreach (var kv in errors)
+                foreach (var e in kv.Value)
+                    ModelState.AddModelError(kv.Key, e);
 
-            return View(model);
+            return View(rebuilt);
         }
 
 
@@ -188,7 +219,6 @@ namespace ClearStore.Controllers
                 .Where(d => d.Id == id && d.IsVisible == true)
                 .Include(d => d.ProductGender)
                 .Include(d => d.ProductImages)
-                .Include(d => d.ProductInventory)
                 .FirstOrDefaultAsync();
 
             if (product == null)
@@ -210,6 +240,17 @@ namespace ClearStore.Controllers
 
             var inventory = _context.ProductInventory.Where(d => d.ProductId == id && d.IsVisible == true);
 
+            // orderable quantity per colour/size across offices (counted stock, or "available" for vendor rows)
+            var stockRows = await _context.ProductInventory.AsNoTracking()
+                .Include(i => i.ProductOffice)
+                .Where(d => d.ProductId == id && d.IsVisible == true)
+                .ToListAsync();
+            model.Variants = stockRows
+                .GroupBy(r => new { r.ProductColorId, r.ProductSizeId })
+                .Select(g => new VariantStock(g.Key.ProductColorId, g.Key.ProductSizeId, StockService.MaxFor(g)))
+                .ToList();
+            model.MaxQuantity = model.Variants.Select(v => v.Quantity).DefaultIfEmpty(0).Max();
+
             if (product.IsApparel)
             {
                 var availableColors = _context.ProductColors
@@ -230,8 +271,14 @@ namespace ClearStore.Controllers
                     {
                         Id = x.Key.Id,
                         Name = x.Key.Name,
-                        SizeQuantity = inventory.Select(v => v.Quantity).FirstOrDefault()
+                        SizeQuantity = 0
                     }).ToList();
+
+                foreach (var size in availableSizes)
+                {
+                    size.SizeQuantity = model.Variants.Where(v => v.SizeId == size.Id)
+                        .Select(v => v.Quantity).DefaultIfEmpty(0).Max();
+                }
 
                 model.ProductSizes = availableSizes;
             }

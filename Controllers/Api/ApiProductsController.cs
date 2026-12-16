@@ -10,6 +10,7 @@ namespace ClearStore.Controllers.Api
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "storeadmins")]
     public class ApiProductsController : ControllerBase
     {
         private readonly StoreContext _context;
@@ -138,29 +139,6 @@ namespace ClearStore.Controllers.Api
                 success = true
             });
         }
-
-
-        [HttpDelete("cart/delete/{id}")]
-        public async Task<IActionResult> DeleteCartItem(int id)
-        {
-            var cartItem = await _context.ProductItems.FindAsync(id);
-            var cartItems = await _context.ProductItems.Where(d => d.ProductCartId != id).CountAsync();
-
-            if (cartItem == null)
-            {
-                return NotFound();
-            }
-
-            _context.ProductItems.Remove(cartItem);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                totalCartItems = cartItems
-            });
-        }
-
 
 
         [HttpDelete("orders/delete/{id}")]
