@@ -6,7 +6,7 @@ using Microsoft.Identity.Web;
 
 namespace ClearStore.Controllers
 {
-    [Authorize(Policy = "storeadmins")]
+    [Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     [Route("product-offices")]
     public class ProductOfficesController : Controller
     {

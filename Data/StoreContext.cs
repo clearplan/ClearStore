@@ -24,6 +24,10 @@ namespace ClearStore.Data
         public virtual DbSet<ProductOrderStatusCategory> ProductOrderStatusCategories { get; set; } = null!;
         public virtual DbSet<ProductRating> ProductRatings { get; set; } = null!;
         public virtual DbSet<ProductSize> ProductSizes { get; set; } = null!;
+        public virtual DbSet<StoreAdmin> StoreAdmins { get; set; } = null!;
+        public virtual DbSet<NotificationRoute> NotificationRoutes { get; set; } = null!;
+        public virtual DbSet<StoreSetting> StoreSettings { get; set; } = null!;
+        public virtual DbSet<AuditLog> AuditLogs { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

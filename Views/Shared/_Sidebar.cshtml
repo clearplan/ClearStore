@@ -8,33 +8,42 @@
     <li>
         <a asp-controller="Home" asp-action="Index" asp-route-isApparel="false" class="link">Non-apparel</a>
     </li>
-    @if ((await AuthorizationService.AuthorizeAsync(User, "storeadmins")).Succeeded)
+    @{
+        var canEnter = (await AuthorizationService.AuthorizeAsync(User, "storeadmins")).Succeeded;
+        async Task<bool> Can(string policy) => (await AuthorizationService.AuthorizeAsync(User, policy)).Succeeded;
+        var canCatalog = canEnter && await Can("cap:ManageCatalog");
+        var canOrders = canEnter && await Can("orders");
+        var canAdmins = canEnter && await Can("cap:ManageAdmins");
+        var canSettings = canEnter && await Can("cap:ManageSettings");
+    }
+    @if (canCatalog || canOrders || canAdmins || canSettings)
     {
         <li>
             <hr />
         </li>
         <li class="list-label">Admin</li>
-        <li>
-            <a asp-controller="Products" asp-action="Index" class="link">Products</a>
-        </li>
-        <li>
-            <a asp-controller="ProductColors" asp-action="Index" class="link">Product colors</a>
-        </li>
-        <li>
-            <a asp-controller="ProductGenders" asp-action="Index" class="link">Product genders</a>
-        </li>
-        <li>
-            <a asp-controller="ProductInventory" asp-action="Index" class="link">Product inventory</a>
-        </li>
-        <li>
-            <a asp-controller="ProductOffices" asp-action="Index" class="link">Office locations</a>
-        </li>
-        <li>
-            <a asp-controller="ProductSizes" asp-action="Index" class="link">Product sizes</a>
-        </li>
-        <li>
-            <a asp-controller="ProductOrders" asp-action="Index" class="link">Orders</a>
-        </li>
+        @if (canCatalog)
+        {
+            <li><a asp-controller="Products" asp-action="Index" class="link">Products</a></li>
+            <li><a asp-controller="ProductColors" asp-action="Index" class="link">Product colors</a></li>
+            <li><a asp-controller="ProductGenders" asp-action="Index" class="link">Product genders</a></li>
+            <li><a asp-controller="ProductInventory" asp-action="Index" class="link">Product inventory</a></li>
+            <li><a asp-controller="ProductOffices" asp-action="Index" class="link">Office locations</a></li>
+            <li><a asp-controller="ProductSizes" asp-action="Index" class="link">Product sizes</a></li>
+        }
+        @if (canOrders)
+        {
+            <li><a asp-controller="ProductOrders" asp-action="Index" class="link">Orders</a></li>
+        }
+        @if (canAdmins)
+        {
+            <li><a asp-controller="StoreAdmins" asp-action="Index" class="link">Users &amp; access</a></li>
+        }
+        @if (canSettings)
+        {
+            <li><a asp-controller="Notifications" asp-action="Index" class="link">Notifications</a></li>
+            <li><a asp-controller="StoreSettings" asp-action="Index" class="link">Settings</a></li>
+        }
     }
     @*@foreach (var claim in User.Claims)
     {

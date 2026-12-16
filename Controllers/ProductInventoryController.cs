@@ -10,7 +10,7 @@ using System.Text;
 
 namespace ClearStore.Controllers
 {
-    [Authorize(Policy = "storeadmins")]
+    [Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     public class ProductInventoryController : Controller
     {
         private readonly StoreContext _context;

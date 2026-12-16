@@ -1,0 +1,125 @@
+@using ClearStore.Models
+@using ClearStore.Controllers
+@model List<StoreAdmin>
+@{
+    ViewData["Title"] = "Users & Access";
+    var caps = StoreAdminsController.Capabilities;
+}
+
+<div class="cp-view-container view-xl">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+            <div class="hstack gap">
+                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
+            </div>
+        </header>
+
+        @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
+        @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
+
+        <div class="cp-notice info compact">
+            <p>
+                Members of the <b>AppAdministrators</b> Entra group have every capability. People listed below can use the admin area with
+                <b>only the capabilities ticked</b>, even if they are not in an Entra group. Members of the <b>AppStoreAdmins</b> Entra group
+                who are <i>not</i> listed keep full access (add them here to restrict them).
+            </p>
+        </div>
+
+        <section class="cp-region">
+            <h3>Add a person</h3>
+            <form method="post" asp-action="Add" class="vstack gap-md" id="add-form">
+                @Html.AntiForgeryToken()
+                <div class="cp-field-row">
+                    <div class="cp-field-group">
+                        <label class="cp-field-label required">Name or email</label>
+                        <input class="cp-field" type="text" id="person-q" autocomplete="off" placeholder="Start typing a name, or enter an email" />
+                        <div id="person-results" class="vstack" style="gap:.25rem;margin-top:.25rem"></div>
+                        <small id="person-msg" class="text-danger"></small>
+                        <a asp-action="AllowSearch" class="link fs-14">Allow name search</a>
+                    </div>
+                    <div class="cp-field-group">
+                        <label class="cp-field-label required">Email (sign-in name)</label>
+                        <input class="cp-field" type="email" name="userPrincipalName" id="person-upn" required />
+                        <input type="hidden" name="displayName" id="person-name" />
+                        <input type="hidden" name="objectId" id="person-oid" />
+                    </div>
+                </div>
+                <div class="hstack gap-md" style="flex-wrap:wrap">
+                    @foreach (var c in caps)
+                    {
+                        <label class="hstack gap" style="gap:.4rem"><input type="checkbox" name="caps" value="@c" /> @StoreAdminsController.Describe(c)</label>
+                    }
+                </div>
+                <div class="cp-field-actions"><button class="cp-button filled blue" type="submit">Add person</button></div>
+            </form>
+        </section>
+
+        <section class="cp-region">
+            <h3>People with access</h3>
+            @if (!Model.Any())
+            {
+                <p>No one is listed yet. Everyone in the Entra groups has the default access described above.</p>
+            }
+            else
+            {
+                <table class="cp-table compact">
+                    <thead>
+                        <tr>
+                            <th>Person</th>
+                            @foreach (var c in caps) { <th title="@StoreAdminsController.Describe(c)">@StoreAdminsController.Describe(c)</th> }
+                            <th>Active</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in Model)
+                        {
+                            var formId = $"f{a.StoreAdminId}";
+                            <tr>
+                                <td>
+                                    <b>@(a.DisplayName ?? a.UserPrincipalName)</b><br /><small>@a.UserPrincipalName</small>
+                                </td>
+                                @foreach (var c in caps)
+                                {
+                                    <td><input type="checkbox" form="@formId" name="caps" value="@c" checked="@(a.Has(c) ? "checked" : null)" /></td>
+                                }
+                                <td><input type="checkbox" form="@formId" name="isActive" value="true" checked="@(a.IsActive ? "checked" : null)" /><input type="hidden" form="@formId" name="isActive" value="false" /></td>
+                                <td class="hstack gap">
+                                    <form id="@formId" method="post" asp-action="Save" asp-route-id="@a.StoreAdminId">@Html.AntiForgeryToken()<button class="cp-button compact filled blue" type="submit">Save</button></form>
+                                    <form method="post" asp-action="Remove" asp-route-id="@a.StoreAdminId" onsubmit="return confirm('Remove @a.UserPrincipalName from the admin list?');">@Html.AntiForgeryToken()<button class="cp-button compact warning" type="submit">Remove</button></form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const q = document.getElementById('person-q'), box = document.getElementById('person-results'), msg = document.getElementById('person-msg');
+            const upn = document.getElementById('person-upn'), nm = document.getElementById('person-name'), oid = document.getElementById('person-oid');
+            let timer;
+            q.addEventListener('input', () => {
+                clearTimeout(timer); msg.textContent = ''; box.innerHTML = '';
+                if (q.value.includes('@@')) { upn.value = q.value.trim(); nm.value = ''; oid.value = ''; }
+                if (q.value.trim().length < 2) return;
+                timer = setTimeout(async () => {
+                    const res = await fetch('/admin/users/search?q=' + encodeURIComponent(q.value.trim()));
+                    if (!res.ok) { const b = await res.json().catch(() => ({})); msg.textContent = b.message || 'Search unavailable.'; return; }
+                    (await res.json()).forEach(u => {
+                        const b = document.createElement('button');
+                        b.type = 'button'; b.className = 'cp-button compact gray'; b.style.textAlign = 'left';
+                        b.textContent = u.name + ' — ' + u.email;
+                        b.onclick = () => { upn.value = u.email || u.upn; nm.value = u.name; oid.value = u.id; q.value = u.name; box.innerHTML = ''; };
+                        box.appendChild(b);
+                    });
+                }, 250);
+            });
+        })();
+    </script>
+}

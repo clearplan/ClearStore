@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace ClearStore.Controllers
 {
-    [Authorize(Policy = "storeadmins")]
+    [Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     public class ProductsController : Controller
     {
         private readonly StoreContext _context;

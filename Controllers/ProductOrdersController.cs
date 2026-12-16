@@ -30,17 +30,17 @@ namespace ClearStore.Controllers
         private readonly StoreContext _context;
         private readonly GraphServiceClient _client;
         private readonly StockService _stock;
-        private readonly string adminEmail = "jodygoldenberg@clearplanconsulting.com";
-        private readonly string chelseyEmail = "chelseymoore@clearplanconsulting.com";
+        private readonly NotificationService _notifications;
 
-        public ProductOrdersController(StoreContext context, GraphServiceClient client, StockService stock)
+        public ProductOrdersController(StoreContext context, GraphServiceClient client, StockService stock, NotificationService notifications)
         {
             _context = context;
             _client = client;
             _stock = stock;
+            _notifications = notifications;
         }
 
-        [Authorize(Policy = "storeadmins")]
+        [Authorize(Policy = Policies.Orders)]
         public async Task<IActionResult> Index()
         {
             var orders = await _context.ProductOrders
@@ -236,7 +236,7 @@ namespace ClearStore.Controllers
                 .ToListAsync();
 
 
-        [Authorize(Policy = "storeadmins")]
+        [Authorize(Policy = Policies.Orders)]
         [Route("details/{id}")]
         public async Task<IActionResult> Details(int id)
         {
@@ -457,14 +457,11 @@ namespace ClearStore.Controllers
                     ContentBytes = pdfBytes
                 });
 
-                try
+                // who gets this notice is managed in Admin > Notifications (NotificationRoute table)
+                recipients = await _notifications.ResolveAsync(NotificationEvents.OrderSubmitted, strictGroups: true);
+                if (recipients.Count == 0)
                 {
-                    recipients = await GetGroupEmailRecipientsAsync(PermissionGroup.AppWebStoreOrderRecipients);
-
-                }
-                catch (ODataError error)
-                {
-                    throw new InvalidOperationException($"Unable to retrieve group: {error.Error?.Message}, Error code: {error.Error?.Code}");
+                    throw new InvalidOperationException("No notification recipients are configured for new orders (Admin > Notifications).");
                 }
 
                 var messageBody = new SendMailPostRequestBody
@@ -734,52 +731,6 @@ namespace ClearStore.Controllers
             //};
 
             //await _client.Me.SendMail.PostAsync(email);
-        }
-
-
-        private async Task<List<Recipient>> GetGroupEmailRecipientsAsync(string groupId)
-        {
-            var recipients = new List<Recipient>();
-
-            var members = await _client.Groups[groupId].Members.GetAsync(config =>
-            {
-                config.QueryParameters.Select = ["id", "displayName", "mail", "userPrincipalName"];
-            });
-
-            while (members?.Value != null)
-            {
-                foreach (var member in members.Value)
-                {
-                    if (member is User user)
-                    {
-                        var address = !string.IsNullOrWhiteSpace(user.Mail)
-                            ? user.Mail
-                            : user.UserPrincipalName;
-
-                        if (!string.IsNullOrWhiteSpace(address))
-                        {
-                            recipients.Add(new Recipient
-                            {
-                                EmailAddress = new EmailAddress
-                                {
-                                    Address = address
-                                }
-                            });
-                        }
-                    }
-                }
-
-                if (string.IsNullOrWhiteSpace(members.OdataNextLink))
-                {
-                    break;
-                }
-
-                members = await _client.Groups[groupId].Members
-                    .WithUrl(members.OdataNextLink)
-                    .GetAsync();
-            }
-
-            return recipients;
         }
     }
 }

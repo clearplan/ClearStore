@@ -1,0 +1,65 @@
+@using ClearStore.Models
+@model List<NotificationRoute>
+@{
+    ViewData["Title"] = "Notifications";
+}
+
+<div class="cp-view-container view-xl">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+            <div class="hstack gap"><a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a></div>
+        </header>
+
+        @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
+        @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
+
+        <div class="cp-notice info compact">
+            <p>Choose who receives each store email. Add individual email addresses (recommended) and/or an Entra group (its members are looked up when the email is sent; this needs the app's group-read permission). Requesters are always emailed about their own orders.</p>
+        </div>
+
+        @foreach (var ev in NotificationEvents.All)
+        {
+            var routes = Model.Where(r => r.EventType == ev.Key).ToList();
+            <section class="cp-region">
+                <h3>@ev.Title</h3>
+                <p class="fs-14">@ev.Help</p>
+                @if (!routes.Any())
+                {
+                    <p class="fs-14"><i>No recipients.</i></p>
+                }
+                else
+                {
+                    <table class="cp-table compact">
+                        <thead><tr><th>Type</th><th>Recipient</th><th>Active</th><th></th></tr></thead>
+                        <tbody>
+                            @foreach (var r in routes)
+                            {
+                                <tr>
+                                    <td>@r.RecipientType</td>
+                                    <td>@(r.Label ?? r.Recipient)@if (r.Label != null) { <br /><small>@r.Recipient</small> }</td>
+                                    <td>
+                                        <form method="post" asp-action="Toggle" asp-route-id="@r.NotificationRouteId">@Html.AntiForgeryToken()
+                                            <button class="cp-button compact @(r.IsActive ? "green" : "gray")" type="submit">@(r.IsActive ? "On" : "Off")</button></form>
+                                    </td>
+                                    <td>
+                                        <form method="post" asp-action="Remove" asp-route-id="@r.NotificationRouteId" onsubmit="return confirm('Remove this recipient?');">@Html.AntiForgeryToken()
+                                            <button class="cp-button compact warning" type="submit">Remove</button></form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                <form method="post" asp-action="Add" class="hstack gap-md" style="margin-top:.75rem;align-items:end;flex-wrap:wrap">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="eventType" value="@ev.Key" />
+                    <select name="recipientType" class="cp-field" style="width:9rem"><option value="Address">Email</option><option value="Group">Entra group</option></select>
+                    <input name="recipient" class="cp-field" style="min-width:20rem" placeholder="name@clearplanconsulting.com or group Object ID" required />
+                    <input name="label" class="cp-field" placeholder="Label (optional)" />
+                    <button class="cp-button filled blue compact" type="submit">Add</button>
+                </form>
+            </section>
+        }
+    </div>
+</div>
