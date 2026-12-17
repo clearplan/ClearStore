@@ -53,8 +53,8 @@ namespace ClearStore.Controllers
         public async Task<IActionResult> Index(string view = "open", string? q = null, int page = 1)
         {
             var query = Lines();
-            // Open queue: new-workflow orders without an invoice. Legacy orders are history-only.
-            if (view != "history") query = query.Where(l => l.Invoice == null && !l.IsLegacyOrder);
+            // Open queue: JNI lines with no invoice yet (older lines were coded LEGACY by the history import).
+            if (view != "history") query = query.Where(l => l.Invoice == null);
 
             if (!string.IsNullOrWhiteSpace(q))
             {
@@ -69,7 +69,7 @@ namespace ClearStore.Controllers
             var rows = await query.OrderBy(l => view == "history" ? 0 : 1).ThenByDescending(l => l.OrderId).ThenBy(l => l.ItemId)
                 .Skip((page - 1) * PageSize).Take(PageSize).ToListAsync();
 
-            var openCount = await Lines().CountAsync(l => l.Invoice == null && !l.IsLegacyOrder);
+            var openCount = await Lines().CountAsync(l => l.Invoice == null);
             var agingDays = await _settings.GetIntAsync(SettingsService.Keys.VendorUnInvoicedAgingDays);
 
             return View(new VendorItemsModel

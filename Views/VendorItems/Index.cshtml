@@ -1,4 +1,4 @@
-@using ClearStore.Models
+﻿@using ClearStore.Models
 @model ClearStore.Controllers.VendorItemsModel
 @{
     ViewData["Title"] = "JNI invoice reconciliation";
@@ -51,7 +51,7 @@
                 @foreach (var l in Model.Rows)
                 {
                     var age = l.OrderDate != null ? (DateTime.UtcNow - l.OrderDate.Value).TotalDays : 0;
-                    var stale = l.Invoice == null && !l.IsLegacyOrder && age > Model.AgingDays;
+                    var stale = l.Invoice == null && age > Model.AgingDays;
                     <tr style="@(stale ? "background:#fff4e5" : "")">
                         <td><input type="checkbox" name="itemIds" value="@l.ItemId" class="sel" /></td>
                         <td><a asp-controller="ProductOrders" asp-action="Details" asp-route-id="@l.OrderId" class="link">#@l.OrderId</a></td>
@@ -59,11 +59,10 @@
                         <td>@l.Recipient</td>
                         <td>@l.Product@(string.IsNullOrWhiteSpace(l.Size) && string.IsNullOrWhiteSpace(l.Color) ? "" : " – " + string.Join(" · ", new[] { l.Size?.Trim(), l.Color?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))))</td>
                         <td>@l.Qty</td>
-                        <td>@(l.SentDate?.ToString("MMM d, yyyy") ?? (l.IsLegacyOrder ? "" : "Not sent"))</td>
+                        <td>@(l.SentDate?.ToString("MMM d, yyyy") ?? (l.Invoice == null ? "Not sent" : ""))</td>
                         <td>
                             @if (l.Invoice == VendorInvoices.Legacy) { <span>Legacy</span> }
                             else if (l.Invoice != null) { <b>@l.Invoice</b><div class="fs-14">@l.InvoicedBy · @l.InvoicedDate?.ToString("MMM d, yyyy")</div> }
-                            else if (l.IsLegacyOrder) { <span class="fs-14">Legacy order</span> }
                             else { <span class="fs-14">&ndash;</span> }
                         </td>
                     </tr>
