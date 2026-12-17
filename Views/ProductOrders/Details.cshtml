@@ -44,7 +44,7 @@
                         @Html.AntiForgeryToken()
                         <label class="cp-field-label required" for="note">Rejection note (sent to @o.Recipient)</label>
                         <textarea id="note" name="note" class="cp-field" rows="3" required maxlength="2000" placeholder="Explain why this order can't be fulfilled"></textarea>
-                        <div><button type="submit" class="cp-button filled warning" onclick="return confirm('Reject this order? The requester will be emailed your note and stock will be returned.');">Reject order</button></div>
+                        <div><button type="submit" class="cp-button filled warning" data-confirm="Reject this order? The requester will be emailed your note and stock will be returned.">Reject order</button></div>
                     </form>
                 </div>
             </section>
@@ -100,24 +100,27 @@
                 @if (shipment != null)
                 {
                     <p>Tracking <b>@shipment.TrackingNumber</b> &middot; @shipment.WeightLbs lb &middot; created by @shipment.CreatedBy @(shipment.Environment == "sandbox" ? "(SANDBOX test label – not valid for shipping)" : "")</p>
-                    <div class="hstack gap-md">
+                    @if (pickup != null)
+                    {
+                        <p>FedEx pickup: <b>@(((DateTime)pickup.PickupDate).ToString("ddd MMM d"))</b>, ready @pickup.ReadyTime, latest @pickup.CloseTime &middot; confirmation <b>@pickup.ConfirmationCode</b></p>
+                    }
+                    <div class="fedex-actions">
                         <a asp-action="LabelPdf" asp-route-id="@o.ProductOrderId" target="_blank" class="cp-button filled blue">Open / print label (PDF)</a>
                         @if (canProcess)
                         {
-                            <form asp-action="VoidLabel" asp-route-id="@o.ProductOrderId" method="post" onsubmit="return confirm('Void this FedEx label? The shipment will be cancelled with FedEx.');">@Html.AntiForgeryToken()<button class="cp-button gray" type="submit">Void label</button></form>
+                            <form asp-action="VoidLabel" asp-route-id="@o.ProductOrderId" method="post" data-confirm="Void this FedEx label? The shipment will be cancelled with FedEx.">@Html.AntiForgeryToken()<button class="cp-button gray" type="submit">Void label</button></form>
+                            @if (pickup != null)
+                            {
+                                <form asp-action="CancelPickup" asp-route-id="@o.ProductOrderId" method="post" data-confirm="Cancel the FedEx pickup for this day?">@Html.AntiForgeryToken()<button class="cp-button gray" type="submit">Cancel pickup</button></form>
+                            }
+                            else
+                            {
+                                <button type="button" class="cp-button gray" data-open-dialog="#pickup-dialog">Schedule a FedEx pickup</button>
+                            }
                         }
                     </div>
-                    @if (pickup != null)
+                    @if (canProcess && pickup == null)
                     {
-                        <p style="margin-top:.75rem">FedEx pickup: <b>@(((DateTime)pickup.PickupDate).ToString("ddd MMM d"))</b>, ready @pickup.ReadyTime, latest @pickup.CloseTime &middot; confirmation <b>@pickup.ConfirmationCode</b></p>
-                        @if (canProcess)
-                        {
-                            <form asp-action="CancelPickup" asp-route-id="@o.ProductOrderId" method="post" onsubmit="return confirm('Cancel the FedEx pickup for this day?');">@Html.AntiForgeryToken()<button class="cp-button compact gray" type="submit">Cancel pickup</button></form>
-                        }
-                    }
-                    else if (canProcess)
-                    {
-                        <div style="margin-top:.75rem"><button type="button" class="cp-button gray" data-open-dialog="#pickup-dialog">Schedule a FedEx pickup</button></div>
                         <dialog id="pickup-dialog" class="app-dialog">
                             <div class="dlg-head"><h3>Schedule a FedEx pickup</h3><button type="button" class="cp-button compact gray" data-close-dialog>Close</button></div>
                             <form asp-action="SchedulePickup" asp-route-id="@o.ProductOrderId" method="post" class="pickup-fields">

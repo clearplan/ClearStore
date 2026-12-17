@@ -42,7 +42,7 @@
                                             <button class="cp-button compact @(r.IsActive ? "green" : "gray")" type="submit">@(r.IsActive ? "On" : "Off")</button></form>
                                     </td>
                                     <td>
-                                        <form method="post" asp-action="Remove" asp-route-id="@r.NotificationRouteId" onsubmit="return confirm('Remove this recipient?');">@Html.AntiForgeryToken()
+                                        <form method="post" asp-action="Remove" asp-route-id="@r.NotificationRouteId" data-confirm="Remove this recipient?">@Html.AntiForgeryToken()
                                             <button class="cp-button compact warning" type="submit">Remove</button></form>
                                     </td>
                                 </tr>

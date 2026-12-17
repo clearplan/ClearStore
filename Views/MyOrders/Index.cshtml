@@ -38,7 +38,7 @@
                                     @if (!string.IsNullOrWhiteSpace(o.RejectionNote)) { <div class="fs-14"><b>Note:</b> @o.RejectionNote</div> }
                                     @if (o.CanCancel)
                                     {
-                                        <form asp-action="Cancel" asp-route-id="@o.OrderId" method="post" onsubmit="return confirm('Cancel this order?');">@Html.AntiForgeryToken()<button class="cp-button compact filled warning" type="submit">Cancel order</button></form>
+                                        <form asp-action="Cancel" asp-route-id="@o.OrderId" method="post" data-confirm="Cancel this order?">@Html.AntiForgeryToken()<button class="cp-button compact filled warning" type="submit">Cancel order</button></form>
                                     }
                                 </td>
                                 <td>

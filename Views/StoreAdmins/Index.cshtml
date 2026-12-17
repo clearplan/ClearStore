@@ -97,7 +97,7 @@
                                         @if (hasRow)
                                         {
                                             <form id="@formId" method="post" asp-action="Save" asp-route-id="@p.Row!.StoreAdminId">@Html.AntiForgeryToken()<button class="cp-button compact filled blue" type="submit">Save</button></form>
-                                            <form method="post" asp-action="Remove" asp-route-id="@p.Row.StoreAdminId" onsubmit="return confirm('@(p.Groups.Any() ? "Reset " + p.Upn + " to their group default?" : "Remove " + p.Upn + " from the admin list?")');">@Html.AntiForgeryToken()<button class="cp-button compact gray" type="submit">@(p.Groups.Any() ? "Reset" : "Remove")</button></form>
+                                            <form method="post" asp-action="Remove" asp-route-id="@p.Row.StoreAdminId" data-confirm="@(p.Groups.Any() ? "Reset " + p.Upn + " to their group default?" : "Remove " + p.Upn + " from the admin list?")">@Html.AntiForgeryToken()<button class="cp-button compact gray" type="submit">@(p.Groups.Any() ? "Reset" : "Remove")</button></form>
                                         }
                                         else
                                         {

@@ -37,7 +37,7 @@
                 <input name="invoice" id="invoice" class="cp-field" maxlength="60" placeholder="JNI invoice #" style="width:12rem" />
                 <button type="submit" name="mode" value="tag" class="cp-button filled blue compact">Tag selected</button>
                 <button type="submit" name="mode" value="legacy" class="cp-button gray compact" title="Keep out of the queue without an invoice (e.g. old or no-charge items)">Mark legacy / no invoice</button>
-                <button type="submit" name="mode" value="clear" class="cp-button gray compact" onclick="return confirm('Remove the invoice tag from the selected items?');">Clear tag</button>
+                <button type="submit" name="mode" value="clear" class="cp-button gray compact" data-confirm="Remove the invoice tag from the selected items?">Clear tag</button>
             </div>
 
             <table class="cp-table compact contrast">
