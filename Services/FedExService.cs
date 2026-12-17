@@ -110,7 +110,7 @@ namespace ClearStore.Services
         {
             await _settings.SetAsync(P + "Environment", c.Environment == "production" ? "production" : "sandbox", user);
             await _settings.SetAsync(P + "ClientId", c.ClientId?.Trim(), user);
-            await _settings.SetAsync(P + "AccountNumber", c.AccountNumber?.Trim(), user);
+            await _settings.SetAsync(P + "AccountNumber", Digits(c.AccountNumber), user);   // digits only: spaces/dashes make FedEx reject it
             await _settings.SetAsync(P + "ServiceType", ServiceTypes.Contains(c.ServiceType) ? c.ServiceType : ServiceTypes[0], user);
             await _settings.SetAsync(P + "Residential", c.Residential ? "true" : "false", user);
             await _settings.SetAsync(P + "PickupType", PickupTypes.Contains(c.PickupType) ? c.PickupType : PickupTypes[0], user);
@@ -234,7 +234,7 @@ namespace ClearStore.Services
             var payload = new
             {
                 labelResponseOptions = "LABEL",
-                accountNumber = new { value = c.AccountNumber },
+                accountNumber = new { value = Digits(c.AccountNumber) },
                 requestedShipment = new
                 {
                     shipDatestamp = DateTime.Now.ToString("yyyy-MM-dd"),
@@ -263,7 +263,7 @@ namespace ClearStore.Services
                         }
                     },
                     totalWeight = Math.Round(weightLbs, 1),
-                    shippingChargesPayment = new { paymentType = "SENDER", payor = new { responsibleParty = new { accountNumber = new { value = c.AccountNumber } } } },
+                    shippingChargesPayment = new { paymentType = "SENDER", payor = new { responsibleParty = new { accountNumber = new { value = Digits(c.AccountNumber) } } } },
                     labelSpecification = new { imageType = "PDF", labelStockType = "PAPER_85X11_TOP_HALF_LABEL" },
                     customerReferences = new[] { new { customerReferenceType = "CUSTOMER_REFERENCE", value = "ClearStore #" + o.ProductOrderId } },
                     requestedPackageLineItems = new[] { new { weight = new { units = "LB", value = Math.Round(weightLbs, 1) } } }
@@ -290,7 +290,7 @@ namespace ClearStore.Services
         {
             using var _ = await PostAsync(c, HttpMethod.Put, "/ship/v1/shipments/cancel", new
             {
-                accountNumber = new { value = c.AccountNumber },
+                accountNumber = new { value = Digits(c.AccountNumber) },
                 senderCountryCode = "US",
                 trackingNumber,
                 deletionControl = "DELETE_ALL_PACKAGES"

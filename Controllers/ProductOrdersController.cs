@@ -405,7 +405,14 @@ namespace ClearStore.Controllers
                 }
                 catch (Exception ex) when (ex is FedExException or HttpRequestException)
                 {
-                    return Back("Error", "Address validation failed: " + ex.Message + " (untick \"Validate address\" to print without it).");
+                    // FedEx's validation service itself being down is not a problem with the address: carry on and say so.
+                    var down = ex is HttpRequestException || ex.Message.Contains("SYSTEM.UNEXPECTED", StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("SERVICE.UNAVAILABLE", StringComparison.OrdinalIgnoreCase) || ex.Message.StartsWith("HTTP 5");
+                    if (!down) return Back("Error", "Address validation failed: " + ex.Message + " (untick \"Validate address\" to print without it).");
+
+                    _audit.Add("ProductOrder", id.ToString(), "Address validation unavailable", ex.Message);
+                    await _context.SaveChangesAsync();
+                    validationNote = "FedEx address validation was unavailable, so the address was not checked. ";
                 }
             }
 
