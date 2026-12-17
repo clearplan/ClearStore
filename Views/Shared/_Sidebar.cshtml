@@ -17,11 +17,12 @@
         var canOrders = canEnter && await Can("orders");
         var canAdmins = canEnter && await Can("cap:ManageAdmins");
         var canInvoices = canEnter && await Can("cap:ReconcileInvoices");
+        var canReports = canEnter && await Can("cap:ViewReports");
         var canSettings = canEnter && await Can("cap:ManageSettings");
         var current = (ViewContext.RouteData.Values["controller"] as string) ?? "";
         var waiting = canOrders ? await Db.ProductOrders.CountAsync(o => o.StatusId == ClearStore.Models.OrderStatus.Submitted) : 0;
     }
-    @if (canCatalog || canOrders || canInvoices || canAdmins || canSettings)
+    @if (canCatalog || canOrders || canInvoices || canReports || canAdmins || canSettings)
     {
         <li>
             <hr />
@@ -34,6 +35,10 @@
         @if (canInvoices)
         {
             <li><a asp-controller="VendorItems" asp-action="Index" class="link">JNI invoices</a></li>
+        }
+        @if (canReports)
+        {
+            <li><a asp-controller="Reports" asp-action="Index" class="link">Reports</a></li>
         }
         @if (canCatalog)
         {

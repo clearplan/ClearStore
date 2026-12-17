@@ -1,0 +1,91 @@
+@model ClearStore.Controllers.ReportModel
+@{
+    ViewData["Title"] = Model.Title;
+    string QueryWith(bool csv)
+    {
+        var parts = Model.Filters.Select(f => $"{f.Name}={Uri.EscapeDataString(f.Selected)}").ToList();
+        if (csv) parts.Add("csv=true");
+        return parts.Count == 0 ? "" : "?" + string.Join("&", parts);
+    }
+}
+
+<div class="cp-view-container view-xl">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@Model.Title</h1>
+            <div class="hstack gap">
+                <a asp-action="Index" class="cp-button gray">All reports</a>
+                <a href="/reports/@Model.Key@QueryWith(true)" class="cp-button success filled">Export to .csv</a>
+            </div>
+        </header>
+        <p>@Model.Description</p>
+
+        @if (Model.Filters.Count > 0)
+        {
+            <form method="get" class="stock-toolbar">
+                @foreach (var f in Model.Filters)
+                {
+                    <label class="fs-14">@f.Label</label>
+                    <select name="@f.Name" class="cp-field" onchange="this.form.submit()" style="min-width:12rem">
+                        @foreach (var o in f.Options) { <option value="@o.Value" selected="@(o.Value == f.Selected)">@o.Text</option> }
+                    </select>
+                }
+            </form>
+        }
+
+        @if (Model.Summary.Count > 0)
+        {
+            <ul class="report-summary">
+                @foreach (var s in Model.Summary) { <li>@s</li> }
+            </ul>
+        }
+
+        @foreach (var t in Model.Tables)
+        {
+            <section class="cp-region report-table">
+                @if (!string.IsNullOrEmpty(t.Title)) { <h3>@t.Title</h3> }
+                @if (!string.IsNullOrEmpty(t.Note)) { <p class="fs-14">@t.Note</p> }
+                @if (t.Rows.Count == 0)
+                {
+                    <p>Nothing to show.</p>
+                }
+                else
+                {
+                    var max = t.BarColumn is int bc ? t.Rows.Max(r => r[bc].Number ?? 0) : 0;
+                    <table class="cp-table compact contrast">
+                        <thead>
+                            <tr>
+                                @for (int i = 0; i < t.Columns.Count; i++)
+                                {
+                                    var numeric = t.Rows[0].Count > i && (t.Rows[0][i].Css ?? "").Contains("num");
+                                    <th class="@(numeric ? "num" : "")">@t.Columns[i]</th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in t.Rows.Take(t.ScreenLimit))
+                            {
+                                <tr>
+                                    @for (int i = 0; i < row.Count; i++)
+                                    {
+                                        var c = row[i];
+                                        <td class="@c.Css">
+                                            @if (c.Href != null) { <a href="@c.Href" class="link">@c.Text</a> } else { @c.Text }
+                                            @if (t.BarColumn == i && max > 0 && c.Number > 0) { <span class="report-bar" style="width:@(((c.Number ?? 0) / max * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span> }
+                                        </td>
+                                    }
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    @if (t.Rows.Count > t.ScreenLimit)
+                    {
+                        <p class="fs-14">Showing @t.ScreenLimit of @t.Rows.Count rows &ndash; the CSV has all of them.</p>
+                    }
+                }
+            </section>
+        }
+
+        @if (!string.IsNullOrEmpty(Model.Footnote)) { <p class="fs-14">@Model.Footnote</p> }
+    </div>
+</div>

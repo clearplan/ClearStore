@@ -263,3 +263,13 @@
 .store-search { margin: 0 0 1rem; }
 .store-search .cp-field { width: 100%; max-width: 28rem; }
 .store-empty { color: #57606a; }
+
+
+/* reports */
+.report-summary { list-style: none; padding: 0; margin: .5rem 0 1rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; font-weight: 600; }
+.report-table th.num, .report-table td.num { text-align: right; }
+.report-table td { position: relative; }
+.report-table td.warn { color: #b3541e; font-weight: 600; }
+.report-bar { display: block; height: 4px; background: #7aa7e0; border-radius: 2px; margin-top: 2px; min-width: 2px; }
+.report-card { text-decoration: none; color: inherit; }
+.report-card:hover h4 { color: var(--cp-color-blue); }

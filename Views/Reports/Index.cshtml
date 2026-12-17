@@ -1,0 +1,24 @@
+﻿@model ClearStore.Controllers.ReportInfo[]
+@{
+    ViewData["Title"] = "Reports";
+}
+
+<div class="cp-view-container view-xl">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+        </header>
+        <p>Every report can be exported to .csv.</p>
+        <div class="cp-cards stack-sm">
+            @foreach (var r in Model)
+            {
+                <a href="/reports/@r.Key" class="cp-card report-card">
+                    <div class="card-body">
+                        <h4>@r.Title</h4>
+                        <p>@r.Description</p>
+                    </div>
+                </a>
+            }
+        </div>
+    </div>
+</div>
