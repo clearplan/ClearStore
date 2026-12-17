@@ -50,7 +50,7 @@
                 </select>
             </div>
             <div class="cp-field-group">
-                <label><input type="checkbox" name="Residential" value="true" @(Model.Residential ? "checked" : "") /> Deliveries are to homes (residential)</label>
+                <label class="cp-check"><input type="checkbox" name="Residential" value="true" @(Model.Residential ? "checked" : "") /> <span>Deliveries are to homes (residential)</span></label>
                 <input type="hidden" name="Residential" value="false" />
             </div>
             <div class="cp-field-group">
@@ -73,6 +73,7 @@
             <div class="cp-field-group"><label class="cp-field-label" for="FromCompany">Company</label><input class="cp-field" id="FromCompany" name="FromCompany" value="@Model.FromCompany" /></div>
             <div class="cp-field-group"><label class="cp-field-label" for="FromPhone">Phone</label><input class="cp-field" id="FromPhone" name="FromPhone" value="@Model.FromPhone" /></div>
             <div class="cp-field-group"><label class="cp-field-label" for="FromStreet">Street</label><input class="cp-field" id="FromStreet" name="FromStreet" value="@Model.FromStreet" /></div>
+            <div class="cp-field-group"><label class="cp-field-label" for="FromStreet2">Suite / unit (optional)</label><input class="cp-field" id="FromStreet2" name="FromStreet2" value="@Model.FromStreet2" placeholder="Suite 200" /></div>
             <div class="cp-field-row">
                 <div class="cp-field-group"><label class="cp-field-label" for="FromCity">City</label><input class="cp-field" id="FromCity" name="FromCity" value="@Model.FromCity" /></div>
                 <div class="cp-field-group"><label class="cp-field-label" for="FromState">State</label><input class="cp-field" id="FromState" name="FromState" value="@Model.FromState" maxlength="2" /></div>

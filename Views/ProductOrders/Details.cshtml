@@ -141,8 +141,8 @@
                                 <input class="cp-field" id="weight" name="weight" type="number" step="0.1" min="0.1" max="150" value="@ViewBag.DefaultWeight" required />
                             </div>
                         </div>
-                        <label><input type="checkbox" name="validateAddress" value="true" checked /> Validate the address with FedEx first <small>(a corrected address is saved back to the order)</small></label>
-                        <label><input type="checkbox" name="requestPickup" value="true" id="requestPickup" /> Also request a FedEx pickup</label>
+                        <label class="cp-check"><input type="checkbox" name="validateAddress" value="true" checked /> <span>Validate the address with FedEx first <small>(a corrected address is saved back to the order)</small></span></label>
+                        <label class="cp-check"><input type="checkbox" name="requestPickup" value="true" id="requestPickup" /> <span>Also request a FedEx pickup</span></label>
                         <div id="pickupBox" class="hstack gap-md" style="align-items:end;flex-wrap:wrap;display:none">
                             <partial name="_PickupFields" model="(string)ViewBag.DefaultReady + '|' + (string)ViewBag.DefaultClose" />
                         </div>

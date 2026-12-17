@@ -1,4 +1,4 @@
-@using ClearStore.Models
+﻿@using ClearStore.Models
 @using ClearStore.Controllers
 @model List<StoreAdmin>
 @{
@@ -10,10 +10,7 @@
     <div class="cp-view-content">
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
-            <div class="hstack gap">
-                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
-            </div>
-        </header>
+            </header>
 
         @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
         @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
@@ -48,7 +45,7 @@
                 <div class="hstack gap-md" style="flex-wrap:wrap">
                     @foreach (var c in caps)
                     {
-                        <label class="hstack gap" style="gap:.4rem"><input type="checkbox" name="caps" value="@c" /> @StoreAdminsController.Describe(c)</label>
+                        <label class="cp-check"><input type="checkbox" name="caps" value="@c" /> <span>@StoreAdminsController.Describe(c)</span></label>
                     }
                 </div>
                 <div class="cp-field-actions"><button class="cp-button filled blue" type="submit">Add person</button></div>
@@ -82,9 +79,9 @@
                                 </td>
                                 @foreach (var c in caps)
                                 {
-                                    <td><input type="checkbox" form="@formId" name="caps" value="@c" checked="@(a.Has(c) ? "checked" : null)" /></td>
+                                    <td><span class="cp-check"><input type="checkbox" form="@formId" name="caps" value="@c" checked="@(a.Has(c) ? "checked" : null)" /></span></td>
                                 }
-                                <td><input type="checkbox" form="@formId" name="isActive" value="true" checked="@(a.IsActive ? "checked" : null)" /><input type="hidden" form="@formId" name="isActive" value="false" /></td>
+                                <td><span class="cp-check"><input type="checkbox" form="@formId" name="isActive" value="true" checked="@(a.IsActive ? "checked" : null)" /></span><input type="hidden" form="@formId" name="isActive" value="false" /></td>
                                 <td class="hstack gap">
                                     <form id="@formId" method="post" asp-action="Save" asp-route-id="@a.StoreAdminId">@Html.AntiForgeryToken()<button class="cp-button compact filled blue" type="submit">Save</button></form>
                                     <form method="post" asp-action="Remove" asp-route-id="@a.StoreAdminId" onsubmit="return confirm('Remove @a.UserPrincipalName from the admin list?');">@Html.AntiForgeryToken()<button class="cp-button compact warning" type="submit">Remove</button></form>

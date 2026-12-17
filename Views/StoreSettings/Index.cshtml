@@ -1,4 +1,4 @@
-@using ClearStore.Services
+﻿@using ClearStore.Services
 @model SettingDefinition[]
 @{
     ViewData["Title"] = "Settings";
@@ -11,7 +11,6 @@
             <h1>@ViewData["Title"]</h1>
             <div class="hstack gap">
                 <a asp-action="Activity" class="cp-button gray">Activity log</a>
-                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
             </div>
         </header>
         @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }

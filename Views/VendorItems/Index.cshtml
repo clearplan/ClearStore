@@ -43,7 +43,7 @@
             <table class="cp-table compact contrast">
                 <thead>
                     <tr>
-                        <th style="width:2rem"><input type="checkbox" id="all" aria-label="Select all" /></th>
+                        <th style="width:2rem"><span class="cp-check"><input type="checkbox" id="all" aria-label="Select all" /></span></th>
                         <th>Order</th><th>Ordered</th><th>Recipient</th><th>Item</th><th>Qty</th><th>Sent to JNI</th><th>Invoice</th>
                     </tr>
                 </thead>
@@ -53,7 +53,7 @@
                     var age = l.OrderDate != null ? (DateTime.UtcNow - l.OrderDate.Value).TotalDays : 0;
                     var stale = l.Invoice == null && age > Model.AgingDays;
                     <tr style="@(stale ? "background:#fff4e5" : "")">
-                        <td><input type="checkbox" name="itemIds" value="@l.ItemId" class="sel" /></td>
+                        <td><span class="cp-check"><input type="checkbox" name="itemIds" value="@l.ItemId" class="sel" /></span></td>
                         <td><a asp-controller="ProductOrders" asp-action="Details" asp-route-id="@l.OrderId" class="link">#@l.OrderId</a></td>
                         <td>@l.OrderDate?.ToString("MMM d, yyyy")@if (stale) { <div class="fs-14">@((int)age) days ago</div> }</td>
                         <td>@l.Recipient</td>

@@ -27,6 +27,7 @@ namespace ClearStore.Services
         public string FromCompany { get; set; } = "";
         public string FromPhone { get; set; } = "";
         public string FromStreet { get; set; } = "";
+        public string FromStreet2 { get; set; } = "";
         public string FromCity { get; set; } = "";
         public string FromState { get; set; } = "";
         public string FromZip { get; set; } = "";
@@ -35,6 +36,8 @@ namespace ClearStore.Services
             !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret) && !string.IsNullOrWhiteSpace(AccountNumber) &&
             !string.IsNullOrWhiteSpace(FromName) && !string.IsNullOrWhiteSpace(FromPhone) && !string.IsNullOrWhiteSpace(FromStreet) &&
             !string.IsNullOrWhiteSpace(FromCity) && !string.IsNullOrWhiteSpace(FromState) && !string.IsNullOrWhiteSpace(FromZip);
+
+        public string[] FromStreetLines => new[] { FromStreet, FromStreet2 }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).ToArray();
 
         public string BaseUrl => Environment == "production" ? "https://apis.fedex.com" : "https://apis-sandbox.fedex.com";
     }
@@ -80,6 +83,7 @@ namespace ClearStore.Services
                 FromCompany = await _settings.GetAsync(P + "FromCompany"),
                 FromPhone = await _settings.GetAsync(P + "FromPhone"),
                 FromStreet = await _settings.GetAsync(P + "FromStreet"),
+                FromStreet2 = await _settings.GetAsync(P + "FromStreet2"),
                 FromCity = await _settings.GetAsync(P + "FromCity"),
                 FromState = await _settings.GetAsync(P + "FromState"),
                 FromZip = await _settings.GetAsync(P + "FromZip"),
@@ -116,6 +120,7 @@ namespace ClearStore.Services
             await _settings.SetAsync(P + "FromCompany", c.FromCompany?.Trim(), user);
             await _settings.SetAsync(P + "FromPhone", c.FromPhone?.Trim(), user);
             await _settings.SetAsync(P + "FromStreet", c.FromStreet?.Trim(), user);
+            await _settings.SetAsync(P + "FromStreet2", c.FromStreet2?.Trim(), user);
             await _settings.SetAsync(P + "FromCity", c.FromCity?.Trim(), user);
             await _settings.SetAsync(P + "FromState", c.FromState?.Trim().ToUpperInvariant(), user);
             await _settings.SetAsync(P + "FromZip", c.FromZip?.Trim(), user);
@@ -231,7 +236,7 @@ namespace ClearStore.Services
                     shipper = new
                     {
                         contact = new { personName = c.FromName, companyName = c.FromCompany, phoneNumber = Digits(c.FromPhone) },
-                        address = new { streetLines = StreetLines(c.FromStreet), city = c.FromCity, stateOrProvinceCode = c.FromState, postalCode = c.FromZip, countryCode = "US" }
+                        address = new { streetLines = StreetLines(string.Join("\n", c.FromStreetLines)), city = c.FromCity, stateOrProvinceCode = c.FromState, postalCode = c.FromZip, countryCode = "US" }
                     },
                     recipients = new[]
                     {
@@ -352,7 +357,7 @@ namespace ClearStore.Services
             var today = DateOnly.FromDateTime(DateTime.Now);
             var payload = new
             {
-                pickupAddress = new { postalCode = c.FromZip, countryCode = "US", stateOrProvinceCode = c.FromState, city = c.FromCity, streetLines = StreetLines(c.FromStreet) },
+                pickupAddress = new { postalCode = c.FromZip, countryCode = "US", stateOrProvinceCode = c.FromState, city = c.FromCity, streetLines = StreetLines(string.Join("\n", c.FromStreetLines)) },
                 dispatchDate = date.ToString("yyyy-MM-dd"),
                 pickupRequestType = new[] { date <= today ? "SAME_DAY" : "FUTURE_DAY" },
                 carriers = new[] { "FDXG" },
@@ -383,7 +388,7 @@ namespace ClearStore.Services
                     pickupLocation = new
                     {
                         contact = new { personName = c.FromName, phoneNumber = Digits(c.FromPhone) },
-                        address = new { streetLines = StreetLines(c.FromStreet), city = c.FromCity, stateOrProvinceCode = c.FromState, postalCode = c.FromZip, countryCode = "US" }
+                        address = new { streetLines = StreetLines(string.Join("\n", c.FromStreetLines)), city = c.FromCity, stateOrProvinceCode = c.FromState, postalCode = c.FromZip, countryCode = "US" }
                     },
                     packageLocation = c.PackageLocation,
                     readyDateTimestamp = $"{date:yyyy-MM-dd}T{NormalizeTime(readyTime, c.PickupReadyTime)}Z",
