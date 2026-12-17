@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -9,10 +9,9 @@ namespace ClearStore.Security
 {
     /// <summary>
     /// Who may do what in the store admin area.
-    ///  - AppAdministrators (Entra group): everything.
-    ///  - A row in StoreAdmin (active): exactly the capabilities ticked on that row, even if not in the Entra group.
-    ///  - Member of the AppStoreAdmins Entra group with no row: everything (keeps today's behaviour until a row is created
-    ///    for them; create a row to restrict someone).
+    ///  - A row in StoreAdmin (active): exactly the capabilities ticked on that row, even for Entra group members
+    ///    (AppAdministrators always keep "Manage users & access" so access can't be locked out).
+    ///  - No row: AppAdministrators and AppStoreAdmins group members have everything (the default).
     /// </summary>
     public class StoreAccess
     {
@@ -57,12 +56,14 @@ namespace ClearStore.Security
 
         public async Task<bool> HasAsync(ClaimsPrincipal user, StoreCapability capability)
         {
-            if (InGroup(user, PermissionGroup.AppAdministrators)) return true;
+            var isAdminGroup = InGroup(user, PermissionGroup.AppAdministrators);
 
+            // A person's own row (when active) decides, even for group members, so access can be tailored or restricted.
+            // AppAdministrators members always keep "Manage users & access" so nobody can lock everyone out.
             var row = await FindRowAsync(user);
-            if (row != null) return row.Has(capability);
+            if (row != null) return row.Has(capability) || (isAdminGroup && capability == StoreCapability.ManageAdmins);
 
-            return InGroup(user, PermissionGroup.AppStoreAdmins);
+            return isAdminGroup || InGroup(user, PermissionGroup.AppStoreAdmins);
         }
 
         public async Task<bool> HasAnyAsync(ClaimsPrincipal user, params StoreCapability[] capabilities)

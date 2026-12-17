@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Models;
 using ClearStore.Security;
 using ClearStore.Services;
@@ -44,13 +44,81 @@ namespace ClearStore.Controllers
             _ => c.ToString()
         };
 
+        public class PersonRow
+        {
+            public string Upn { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string? ObjectId { get; set; }
+            public StoreAdmin? Row { get; set; }
+            public List<string> Groups { get; set; } = new();
+            public bool Has(StoreCapability c) => Row != null ? Row.Has(c) : Groups.Count > 0;
+        }
+
+        public class UsersPage
+        {
+            public List<PersonRow> People { get; set; } = new();
+            public string? GroupError { get; set; }
+        }
+
+        private async Task<List<(string Upn, string Name, string Id, string Group)>> LoadGroupMembersAsync(string groupId, string groupName)
+        {
+            return await _cache.GetOrCreateAsync("groupmembers:" + groupId, async e =>
+            {
+                e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5);
+                var list = new List<(string, string, string, string)>();
+                var page = await _graph.Groups[groupId].TransitiveMembers.GraphUser.GetAsync(r =>
+                {
+                    r.QueryParameters.Select = new[] { "id", "displayName", "mail", "userPrincipalName" };
+                    r.QueryParameters.Top = 200;
+                    r.Options.WithScopes("GroupMember.Read.All");
+                });
+                while (page?.Value != null)
+                {
+                    list.AddRange(page.Value.Select(u => ((u.Mail ?? u.UserPrincipalName ?? "").ToLowerInvariant(), u.DisplayName ?? "", u.Id ?? "", groupName)));
+                    if (string.IsNullOrEmpty(page.OdataNextLink)) break;
+                    page = await _graph.Groups[groupId].TransitiveMembers.GraphUser.WithUrl(page.OdataNextLink).GetAsync();
+                }
+                return list;
+            }) ?? new();
+        }
+
         [HttpGet("")]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(bool refresh = false)
         {
             ViewBag.Notice = TempData["Notice"];
             ViewBag.Error = TempData["Error"];
-            var admins = await _context.StoreAdmins.AsNoTracking().OrderBy(a => a.DisplayName ?? a.UserPrincipalName).ToListAsync();
-            return View(admins);
+            if (refresh)
+            {
+                _cache.Remove("groupmembers:" + PermissionGroup.AppAdministrators);
+                _cache.Remove("groupmembers:" + PermissionGroup.AppStoreAdmins);
+            }
+
+            var rows = await _context.StoreAdmins.AsNoTracking().ToListAsync();
+            var people = new Dictionary<string, PersonRow>(StringComparer.OrdinalIgnoreCase);
+            foreach (var r in rows)
+                people[r.UserPrincipalName] = new PersonRow { Upn = r.UserPrincipalName, Name = r.DisplayName ?? r.UserPrincipalName, ObjectId = r.ObjectId, Row = r };
+
+            var page = new UsersPage();
+            try
+            {
+                var members = (await LoadGroupMembersAsync(PermissionGroup.AppAdministrators, "AppAdministrators"))
+                    .Concat(await LoadGroupMembersAsync(PermissionGroup.AppStoreAdmins, "AppStoreAdmins"));
+                foreach (var m in members)
+                {
+                    if (string.IsNullOrEmpty(m.Upn)) continue;
+                    if (!people.TryGetValue(m.Upn, out var p))
+                        people[m.Upn] = p = new PersonRow { Upn = m.Upn, Name = string.IsNullOrWhiteSpace(m.Name) ? m.Upn : m.Name, ObjectId = m.Id };
+                    if (!p.Groups.Contains(m.Group)) p.Groups.Add(m.Group);
+                    if (p.Row != null && string.IsNullOrEmpty(p.ObjectId)) p.ObjectId = m.Id;
+                }
+            }
+            catch (Exception)
+            {
+                page.GroupError = "Couldn't read the Entra group members just now, so only people with their own settings are listed. Reload to try again.";
+            }
+
+            page.People = people.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            return View(page);
         }
 
         [HttpPost("add")]
@@ -119,7 +187,7 @@ namespace ClearStore.Controllers
             await _context.SaveChangesAsync();
             StoreAccess.Invalidate(_cache, admin.UserPrincipalName);
 
-            TempData["Notice"] = $"Removed {admin.UserPrincipalName}. (Members of the AppStoreAdmins Entra group keep default access.)";
+            TempData["Notice"] = $"Removed {admin.UserPrincipalName}'s own settings. (Members of the Entra groups go back to the group's default access.)";
             return RedirectToAction(nameof(Index));
         }
 
