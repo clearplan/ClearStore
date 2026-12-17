@@ -16,10 +16,11 @@
         var canCatalog = canEnter && await Can("cap:ManageCatalog");
         var canOrders = canEnter && await Can("orders");
         var canAdmins = canEnter && await Can("cap:ManageAdmins");
+        var canInvoices = canEnter && await Can("cap:ReconcileInvoices");
         var canSettings = canEnter && await Can("cap:ManageSettings");
         var waiting = canOrders ? await Db.ProductOrders.CountAsync(o => o.StatusId == ClearStore.Models.OrderStatus.Submitted) : 0;
     }
-    @if (canCatalog || canOrders || canAdmins || canSettings)
+    @if (canCatalog || canOrders || canInvoices || canAdmins || canSettings)
     {
         <li>
             <hr />
@@ -37,6 +38,10 @@
         @if (canOrders)
         {
             <li><a asp-controller="ProductOrders" asp-action="Index" class="link">Orders@(waiting > 0 ? $" ({waiting})" : "")</a></li>
+        }
+        @if (canInvoices)
+        {
+            <li><a asp-controller="VendorItems" asp-action="Index" class="link">JNI invoices</a></li>
         }
         @if (canAdmins)
         {

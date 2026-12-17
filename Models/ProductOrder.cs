@@ -69,5 +69,9 @@ namespace ClearStore.Models
         /// <summary>Order existed before the approval workflow (kept out of approval and vendor-invoice queues).</summary>
         public bool IsLegacy { get; set; }
 
+        /// <summary>When the vendor (JNI) lines of this order were emailed to the vendor.</summary>
+        public DateTime? VendorSentDate { get; set; }
+        public string? VendorSentBy { get; set; }
+
     }
 }

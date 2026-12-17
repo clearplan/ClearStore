@@ -1,4 +1,4 @@
-@using ClearStore.Models
+﻿@using ClearStore.Models
 @using ClearStore.Extensions
 @model ClearStore.ViewModels.ProductOrderDetailModel
 @inject Microsoft.AspNetCore.Authorization.IAuthorizationService Auth
@@ -77,6 +77,17 @@
         else if (status == OrderStatus.Complete && !o.IsLegacy)
         {
             <div class="cp-notice green compact"><p>Completed by @o.CompletedBy on @o.CompletedDate?.ToString("MMM d, yyyy h:mm tt") UTC.</p></div>
+        }
+
+        @if (vendorRows.Count > 0 && (status == OrderStatus.Approved || status == OrderStatus.Complete))
+        {
+            <div class="cp-notice @(o.VendorSentDate != null ? "info" : "caution") compact">
+                <p>
+                    @if (o.VendorSentDate != null) { <text>JNI items were emailed to the vendor by @o.VendorSentBy on @o.VendorSentDate?.ToString("MMM d, yyyy h:mm tt") UTC.</text> }
+                    else { <text>The JNI items have not been emailed to the vendor yet.</text> }
+                </p>
+                <form asp-action="ResendVendor" asp-route-id="@o.ProductOrderId" method="post">@Html.AntiForgeryToken()<button class="cp-button compact gray" type="submit">@(o.VendorSentDate != null ? "Resend JNI email" : "Send JNI email")</button></form>
+            </div>
         }
 
         <div class="cp-region">

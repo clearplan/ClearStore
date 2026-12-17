@@ -314,6 +314,27 @@ namespace ClearStore.Controllers
 
             TempData["Notice"] = result.Message;
             await TrySendAsync(id, o => _email.SendApprovedAsync(o), "the approval email to the requester");
+            await TrySendAsync(id, o => _email.SendVendorAsync(o), "the order email to the vendor (JNI)");
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+
+        /// <summary>Re-send the vendor (JNI) email for an approved/complete order.</summary>
+        [Authorize(Policy = Policies.Orders)]
+        [HttpPost("resend-vendor/{id}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> ResendVendor(int id)
+        {
+            var order = await _context.ProductOrders.AsNoTracking().FirstOrDefaultAsync(o => o.ProductOrderId == id);
+            if (order == null) return NotFound();
+            if (order.StatusId != OrderStatus.Approved && order.StatusId != OrderStatus.Complete)
+            {
+                TempData["Error"] = "Only approved orders can be sent to the vendor.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            await TrySendAsync(id, o => _email.SendVendorAsync(o), "the order email to the vendor (JNI)");
+            if (TempData["EmailWarning"] == null) TempData["Notice"] = "Vendor email sent.";
             return RedirectToAction(nameof(Details), new { id });
         }
 
@@ -377,7 +398,8 @@ namespace ClearStore.Controllers
             }
             catch (Exception ex)
             {
-                TempData["EmailWarning"] = $"The status was saved, but {what} could not be sent ({ex.Message}). Use \"Resend email\" to try again.";
+                var msg = $"The status was saved, but {what} could not be sent ({ex.Message}).";
+                TempData["EmailWarning"] = TempData["EmailWarning"] is string prev ? prev + " " + msg : msg;
             }
         }
     }

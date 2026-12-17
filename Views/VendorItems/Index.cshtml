@@ -1,0 +1,116 @@
+@using ClearStore.Models
+@model ClearStore.Controllers.VendorItemsModel
+@{
+    ViewData["Title"] = "JNI invoice reconciliation";
+    var history = Model.View == "history";
+    var pages = (int)Math.Ceiling(Model.Total / (double)Model.PageSize);
+}
+
+<div class="cp-view-container view-xl">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+            <div class="hstack gap">
+                <a asp-action="Index" asp-route-view="open" class="cp-button compact @(!history ? "filled blue" : "gray")">Not yet invoiced (@Model.OpenCount)</a>
+                <a asp-action="Index" asp-route-view="history" class="cp-button compact @(history ? "filled blue" : "gray")">All / history</a>
+            </div>
+        </header>
+        <p>Tag the items JNI has billed us for with the JNI invoice number. Anything left un-invoiced is something JNI hasn't billed (or billed without us ordering it) &ndash; use it to check each JNI invoice.</p>
+
+        @if (Model.Notice != null) { <div class="cp-notice green compact"><p>@Model.Notice</p></div> }
+        @if (Model.Error != null) { <div class="cp-notice caution compact"><p>@Model.Error</p></div> }
+
+        <form method="get" class="hstack gap-md" style="margin:1rem 0">
+            <input type="hidden" name="view" value="@Model.View" />
+            <input name="q" value="@Model.Query" class="cp-field" placeholder="Search order #, product, recipient or invoice" style="min-width:22rem" />
+            <button class="cp-button compact gray" type="submit">Search</button>
+            @if (!string.IsNullOrEmpty(Model.Query)) { <a asp-action="Index" asp-route-view="@Model.View" class="cp-button compact gray">Clear</a> }
+        </form>
+
+        <form asp-action="Tag" method="post" id="tagForm">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="view" value="@Model.View" />
+            <input type="hidden" name="q" value="@Model.Query" />
+            <input type="hidden" name="page" value="@Model.Page" />
+            <div class="hstack gap-md" style="align-items:center;flex-wrap:wrap;margin-bottom:.75rem;position:sticky;top:0;background:var(--cp-white,#fff);padding:.5rem 0;z-index:2">
+                <span id="selCount">0 selected</span>
+                <input name="invoice" id="invoice" class="cp-field" maxlength="60" placeholder="JNI invoice #" style="width:12rem" />
+                <button type="submit" name="mode" value="tag" class="cp-button filled blue compact">Tag selected</button>
+                <button type="submit" name="mode" value="legacy" class="cp-button gray compact" title="Keep out of the queue without an invoice (e.g. old or no-charge items)">Mark legacy / no invoice</button>
+                <button type="submit" name="mode" value="clear" class="cp-button gray compact" onclick="return confirm('Remove the invoice tag from the selected items?');">Clear tag</button>
+            </div>
+
+            <table class="cp-table compact contrast">
+                <thead>
+                    <tr>
+                        <th style="width:2rem"><input type="checkbox" id="all" aria-label="Select all" /></th>
+                        <th>Order</th><th>Ordered</th><th>Recipient</th><th>Item</th><th>Qty</th><th>Sent to JNI</th><th>Invoice</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var l in Model.Rows)
+                {
+                    var age = l.OrderDate != null ? (DateTime.UtcNow - l.OrderDate.Value).TotalDays : 0;
+                    var stale = l.Invoice == null && !l.IsLegacyOrder && age > Model.AgingDays;
+                    <tr style="@(stale ? "background:#fff4e5" : "")">
+                        <td><input type="checkbox" name="itemIds" value="@l.ItemId" class="sel" /></td>
+                        <td><a asp-controller="ProductOrders" asp-action="Details" asp-route-id="@l.OrderId" class="link">#@l.OrderId</a></td>
+                        <td>@l.OrderDate?.ToString("MMM d, yyyy")@if (stale) { <div class="fs-14">@((int)age) days ago</div> }</td>
+                        <td>@l.Recipient</td>
+                        <td>@l.Product@(string.IsNullOrWhiteSpace(l.Size) && string.IsNullOrWhiteSpace(l.Color) ? "" : " – " + string.Join(" · ", new[] { l.Size?.Trim(), l.Color?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))))</td>
+                        <td>@l.Qty</td>
+                        <td>@(l.SentDate?.ToString("MMM d, yyyy") ?? (l.IsLegacyOrder ? "" : "Not sent"))</td>
+                        <td>
+                            @if (l.Invoice == VendorInvoices.Legacy) { <span>Legacy</span> }
+                            else if (l.Invoice != null) { <b>@l.Invoice</b><div class="fs-14">@l.InvoicedBy · @l.InvoicedDate?.ToString("MMM d, yyyy")</div> }
+                            else if (l.IsLegacyOrder) { <span class="fs-14">Legacy order</span> }
+                            else { <span class="fs-14">&ndash;</span> }
+                        </td>
+                    </tr>
+                }
+                @if (Model.Rows.Count == 0)
+                {
+                    <tr><td colspan="8">@(history ? "Nothing matches." : "Nothing waiting for an invoice. 🎉")</td></tr>
+                }
+                </tbody>
+            </table>
+        </form>
+
+        @if (pages > 1)
+        {
+            <div class="hstack gap-md" style="margin-top:1rem;align-items:center">
+                @if (Model.Page > 1) { <a asp-action="Index" asp-route-view="@Model.View" asp-route-q="@Model.Query" asp-route-page="@(Model.Page - 1)" class="cp-button compact gray">Previous</a> }
+                <span>Page @Model.Page of @pages (@Model.Total items)</span>
+                @if (Model.Page < pages) { <a asp-action="Index" asp-route-view="@Model.View" asp-route-q="@Model.Query" asp-route-page="@(Model.Page + 1)" class="cp-button compact gray">Next</a> }
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        const boxes = () => [...document.querySelectorAll('.sel')];
+        const count = () => { document.getElementById('selCount').textContent = boxes().filter(b => b.checked).length + ' selected'; };
+        document.getElementById('all').addEventListener('change', e => { boxes().forEach(b => b.checked = e.target.checked); count(); });
+        document.addEventListener('change', e => { if (e.target.classList.contains('sel')) count(); });
+        // shift-click range select
+        let last = null;
+        document.addEventListener('click', e => {
+            if (!e.target.classList.contains('sel')) return;
+            const all = boxes();
+            if (e.shiftKey && last) {
+                const [a, b] = [all.indexOf(last), all.indexOf(e.target)].sort((x, y) => x - y);
+                for (let i = a; i <= b; i++) all[i].checked = e.target.checked;
+                count();
+            }
+            last = e.target;
+        });
+        document.getElementById('tagForm').addEventListener('submit', e => {
+            if (e.submitter && e.submitter.value === 'tag' && !document.getElementById('invoice').value.trim()) {
+                e.preventDefault(); document.getElementById('invoice').focus();
+            }
+        });
+    })();
+</script>
+}

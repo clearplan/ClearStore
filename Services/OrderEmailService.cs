@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Graph;
@@ -134,6 +134,62 @@ namespace ClearStore.Services
                        "<p>If you still need these items, please place a new order.</p>" +
                        $"<p><a href=\"{MyOrdersLink()}\">View your orders</a></p>";
             await SendAsync($"Your ClearStore order #{order.ProductOrderId} was not approved", html, new[] { Addr(order.Email) }, cc.Where(c => !string.Equals(c.EmailAddress?.Address, order.Email, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        /// <summary>
+        /// Approved -> each vendor (e.g. JNI) gets ONLY its own lines, with the customer ship-to.
+        /// Returns the number of vendor emails sent (0 = the order has no vendor lines).
+        /// </summary>
+        public async Task<int> SendVendorAsync(ProductOrder order)
+        {
+            var lines = await _context.ProductItems.AsNoTracking()
+                .Where(i => i.ProductCartId == order.ProductCartId && i.ProductInventory != null && i.ProductInventory.ProductOffice != null && i.ProductInventory.ProductOffice.IsVendor)
+                .Select(i => new
+                {
+                    OfficeId = i.ProductInventory!.ProductOfficeId,
+                    Name = i.Product != null ? i.Product.Name : "(removed product)",
+                    Size = i.ProductSize != null ? i.ProductSize.Name : null,
+                    Color = i.ProductColor != null ? i.ProductColor.Name : null,
+                    Gender = i.Product != null && i.Product.ProductGender != null ? i.Product.ProductGender.Name : null,
+                    Qty = i.Quantity ?? 0
+                }).ToListAsync();
+
+            if (lines.Count == 0) return 0;
+
+            var cc = await _notifications.ResolveAsync(NotificationEvents.VendorOrderSent);
+            var sent = 0;
+            foreach (var group in lines.GroupBy(l => l.OfficeId))
+            {
+                var office = await _context.ProductOffices.AsNoTracking().FirstAsync(o => o.Id == group.Key);
+                var addrs = (office.VendorEmail ?? "").Split(new[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (addrs.Length == 0)
+                    throw new InvalidOperationException($"No order email is set for {office.Location?.Trim()} (Admin > Office locations).");
+
+                var sb = new StringBuilder("<table style=\"border-collapse:collapse;font-size:14px\"><thead><tr>" +
+                    "<th align=\"left\" style=\"padding:4px 12px 4px 0\">Qty</th><th align=\"left\" style=\"padding:4px 12px\">Item</th>" +
+                    "<th align=\"left\" style=\"padding:4px 12px\">Details</th></tr></thead><tbody>");
+                foreach (var l in group)
+                {
+                    var details = string.Join(" · ", new[] { l.Size?.Trim(), l.Color?.Trim(), l.Gender?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                    sb.Append($"<tr><td style=\"padding:4px 12px 4px 0\">{l.Qty}</td><td style=\"padding:4px 12px\">{E(l.Name)}</td><td style=\"padding:4px 12px\">{E(details)}</td></tr>");
+                }
+                sb.Append("</tbody></table>");
+
+                var html = $"<p>Please fulfil the following ClearPlan store order and <b>ship it directly to the recipient below</b>. " +
+                           $"Please reference <b>ClearStore order #{order.ProductOrderId}</b> on your invoice.</p>" +
+                           $"<h4 style=\"margin:12px 0 4px\">Items</h4>{sb}" +
+                           $"<h4 style=\"margin:12px 0 4px\">Ship to</h4>{ShipTo(order)}";
+
+                await SendAsync($"ClearPlan order #{order.ProductOrderId} – please ship to {order.Recipient}", html,
+                    addrs.Select(Addr), cc);
+                sent++;
+            }
+
+            var now = DateTime.UtcNow;
+            var who = _http.HttpContext?.User.FindFirst("preferred_username")?.Value;
+            await _context.ProductOrders.Where(o => o.ProductOrderId == order.ProductOrderId)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.VendorSentDate, now).SetProperty(o => o.VendorSentBy, who));
+            return sent;
         }
     }
 }
