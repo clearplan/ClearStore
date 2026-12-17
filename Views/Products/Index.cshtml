@@ -1,7 +1,7 @@
-﻿@model IEnumerable<ClearStore.Models.Dto.ProductDto>
+﻿@model IEnumerable<ClearStore.Controllers.ProductsController.CatalogRow>
 @{
     ViewData["Title"] = "Products";
-    ViewData["PageTitle"] = "Clearstore Home";
+    var rows = Model.ToList();
 }
 
 <div class="cp-view-container view-xl">
@@ -9,52 +9,61 @@
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
             <div class="hstack gap">
+                <a asp-controller="ProductInventory" asp-action="Index" class="cp-button gray">Stock count</a>
                 <a asp-action="Create" class="cp-button filled">New product</a>
             </div>
         </header>
+
+        <div class="stock-toolbar">
+            <input class="cp-field" data-search-box placeholder="Search products&hellip;" autocomplete="off" />
+            <button type="button" data-chip="all" class="cp-button compact filled blue">All (@rows.Count)</button>
+            <button type="button" data-chip="shown" class="cp-button compact gray">In store (@rows.Count(r => r.Product.IsVisible))</button>
+            <button type="button" data-chip="hidden" class="cp-button compact gray">Hidden (@rows.Count(r => !r.Product.IsVisible))</button>
+            <button type="button" data-chip="apparel" class="cp-button compact gray">Apparel</button>
+            <button type="button" data-chip="non" class="cp-button compact gray">Non-apparel</button>
+            <button type="button" data-chip="attention" class="cp-button compact gray">Needs attention (@rows.Count(r => r.NeedsAttention))</button>
+        </div>
+        <div class="stock-msg" data-status-msg aria-live="polite"></div>
+
         <section class="cp-section">
-            <table class="cp-table compact contrast">
-                <tr>
-                    <th>Name</th>
-                    <th>Description</th>
-                    <th>Visibility</th>
-                    <th></th>
-                </tr>
+            <table class="cp-table compact contrast" data-catalog>
+                <thead>
+                    <tr><th>Product</th><th>Stock</th><th>Variants</th><th>Alerts</th><th>In store</th><th></th></tr>
+                </thead>
                 <tbody>
-                    @foreach (var product in Model)
-                    {
-                        string visibleIcon = product.Product.IsVisible ? "fi-eye-regular" : "fi-eye-off-regular";
-                        string visibleColor = product.Product.IsVisible ? "success" : "caution";
-                        string apparelType = product.Product.IsApparel == true ? "Yes" : "No";
-                        <tr>
-                            <td>
-                                <div class="hstack gap">
-                                    <div>
-                                        @if (product.ProductImageDto != null)
-                                        {
-                                            <img src="@Url.Action("GetImage", "Images", new { id = product.ProductImageDto.Id })"
-                                                    class="img-6 fit-contain"
-                                                    alt="@product.Product.Name" />
-                                        }
-                                    </div>
-                                    <b>@product.Product.Name</b>
+                @foreach (var r in rows)
+                {
+                    var p = r.Product;
+                    <tr data-row data-id="@p.Id" data-search="@r.Search" data-shown="@(p.IsVisible ? "true" : "false")" data-apparel="@(p.IsApparel ? "true" : "false")" data-attention="@(r.NeedsAttention ? "true" : "false")">
+                        <td>
+                            <div class="hstack gap">
+                                @if (r.ImageId != null) { <img src="@Url.Action("GetImage", "Images", new { id = r.ImageId })" class="img-6 fit-contain" alt="" loading="lazy" /> }
+                                <div>
+                                    <b>@p.Name</b>
+                                    <div class="fs-14">@(p.IsApparel ? "Apparel" : "Non-apparel")@(string.IsNullOrEmpty(r.Gender) ? "" : " · " + r.Gender)</div>
                                 </div>
-                            </td>
-                            <td>
-                                <pre>@product.Product.Description</pre>
-                            </td>
-                            <td>
-                                <span class="cp-tag @visibleColor">
-                                    <i class="fi @visibleIcon fs-1"></i>
-                                </span>
-                            </td>
-                            <td>
-                                <a asp-action="Edit" asp-route-id="@product.Product.Id" class="link">Edit</a>
-                            </td>
-                        </tr>
-                    }
+                            </div>
+                        </td>
+                        <td>@r.Stock@if (r.VendorLines > 0) { <span class="stock-badge ok" title="@r.VendorLines vendor (JNI) line(s), not counted">+ JNI</span> }</td>
+                        <td>@r.Variants</td>
+                        <td>
+                            @if (r.Negative > 0) { <span class="stock-badge negative">@r.Negative negative</span> }
+                            @if (r.Out > 0) { <span class="stock-badge out">@r.Out out</span> }
+                            @if (r.Low > 0) { <span class="stock-badge low">@r.Low low</span> }
+                            @if (p.IsVisible && !r.Orderable) { <span class="stock-badge negative" title="Shown in the store but nothing can be ordered, so customers won't see it">nothing orderable</span> }
+                        </td>
+                        <td><span class="cp-check"><input type="checkbox" data-shown-switch checked="@p.IsVisible" aria-label="Shown in store" /></span></td>
+                        <td>
+                            <div class="hstack gap">
+                                <a asp-controller="ProductInventory" asp-action="Edit" asp-route-productId="@p.Id" class="link">Stock</a>
+                                <a asp-action="Edit" asp-route-id="@p.Id" class="link">Details</a>
+                            </div>
+                        </td>
+                    </tr>
+                }
                 </tbody>
             </table>
+            <p data-empty hidden>No products match.</p>
         </section>
     </div>
 </div>

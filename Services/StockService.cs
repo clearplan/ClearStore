@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,9 +21,23 @@ namespace ClearStore.Services
             _context = context;
         }
 
+        /// <summary>Status of one variant row for badges and reports. Threshold precedence: variant, then product, then store default.</summary>
+        public static (string Code, string Label) StatusOf(ProductInventory row, bool isVendor, int? productThreshold, int defaultThreshold)
+        {
+            if (row.IsDiscontinued) return ("discontinued", "Discontinued");
+            if (isVendor) return row.IsAvailable ? ("ok", "Available") : ("unavailable", "Unavailable");
+
+            var qty = row.Quantity ?? 0;
+            if (qty < 0) return ("negative", "Negative stock");
+            if (qty == 0) return ("out", "Out of stock");
+            var threshold = row.Threshold ?? productThreshold ?? defaultThreshold;
+            return qty <= threshold ? ("low", "Low stock") : ("ok", "In stock");
+        }
+
         /// <summary>Quantity that can be ordered from this row (ProductOffice must be loaded).</summary>
         public static int Orderable(ProductInventory row)
         {
+            if (row.IsDiscontinued) return 0;
             if (row.ProductOffice?.IsVendor == true)
             {
                 return row.IsAvailable ? VendorMaxPerLine : 0;
@@ -40,7 +54,7 @@ namespace ClearStore.Services
             var rows = await _context.ProductInventory
                 .Include(i => i.ProductOffice)
                 .Where(i => i.ProductId == productId
-                            && i.IsVisible == true
+                            && !i.IsDiscontinued
                             && i.ProductColorId == colorId
                             && i.ProductSizeId == sizeId)
                 .ToListAsync();
@@ -82,7 +96,7 @@ namespace ClearStore.Services
                 var row = await _context.ProductInventory.Include(i => i.ProductOffice)
                     .AsNoTracking().FirstOrDefaultAsync(i => i.Id == line.ProductInventoryId);
 
-                if (row == null || (row.IsVisible != true))
+                if (row == null || row.IsDiscontinued)
                 {
                     problems.Add($"{Describe(line)} is no longer available.");
                     continue;

@@ -26,7 +26,11 @@ namespace ClearStore.Models
 
         public int? Threshold { get; set; }
 
+        /// <summary>Legacy per-variant flag, no longer read. Kept so the previous build still works; the store uses <see cref="IsDiscontinued"/>.</summary>
         public bool? IsVisible { get; set; }
+
+        /// <summary>This size/colour has been retired: never shown or orderable, whatever the stock.</summary>
+        public bool IsDiscontinued { get; set; }
 
         /// <summary>For vendor-office rows only: can this item currently be ordered? (Quantity is ignored for vendors.)</summary>
         public bool IsAvailable { get; set; } = true;

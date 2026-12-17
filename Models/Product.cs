@@ -31,7 +31,11 @@ namespace ClearStore.Models
         [Column("ColorCategory")]
         public int? ProductColorCategoryId { get; set; } = null!;
 
+        /// <summary>Master switch: is this product shown in the store?</summary>
         public bool IsVisible { get; set; }
+
+        /// <summary>Low-stock threshold for this product (null = use the store-wide default). A variant can override it.</summary>
+        public int? LowStockThreshold { get; set; }
 
         [ForeignKey(nameof(ProductGenderId))]
         public ProductGender? ProductGender { get; set; }

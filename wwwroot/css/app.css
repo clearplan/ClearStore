@@ -226,3 +226,40 @@
 }
 .cp-link-list li.nav-group details[open] > summary::before { transform: rotate(45deg); }
 .cp-link-list li.nav-group details > ul { list-style: none; margin: 0 0 .5rem; padding: 0 0 0 1rem; }
+
+
+/* stock screens */
+.stock-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0 .5rem; }
+.stock-toolbar .cp-field { min-width: 16rem; }
+.stock-msg { min-height: 1.4rem; font-size: .9rem; }
+.stock-msg.good { color: #1a7f37; } .stock-msg.bad { color: #c0392b; }
+.stock-input { width: 6rem; text-align: right; }
+.stock-table tr.stock-product td { background: #f3f5f7; padding-top: .6rem; }
+.stock-table tr.stock-product .stock-sep { margin: 0 .35rem; color: #8b949e; }
+.stock-table tr.is-discontinued td { color: #8b949e; }
+.stock-table tr.saved td { background: #eaf6ec; transition: background .6s; }
+.stock-badge { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .78rem; font-weight: 600; background: #e6ebf0; color: #33414e; }
+.stock-badge.ok { background: #dcf3e1; color: #14612c; }
+.stock-badge.low { background: #ffe9c7; color: #8a5300; }
+.stock-badge.out, .stock-badge.unavailable { background: #e6ebf0; color: #4a5560; }
+.stock-badge.negative { background: #fbd7d3; color: #96271d; }
+.stock-badge.discontinued { background: #eceff3; color: #6b7682; text-decoration: line-through; }
+
+/* stock grid */
+.grid-office { margin-bottom: 2rem; }
+.stock-grid { border-collapse: collapse; }
+.stock-grid th { font-weight: 600; font-size: .85rem; padding: .35rem .6rem; text-align: center; white-space: nowrap; }
+.stock-grid th.row-head { text-align: left; }
+.stock-grid td { padding: .2rem; text-align: center; }
+.stock-grid input.cell { width: 4.5rem; text-align: right; padding: .35rem .4rem; border: 1px solid #c9d1d9; border-radius: .25rem; }
+.stock-grid input.cell.st-low { background: #fff4de; border-color: #e3a43a; }
+.stock-grid input.cell.st-out { background: #f0f2f4; }
+.stock-grid input.cell.st-negative { background: #fde7e5; border-color: #d9534f; }
+.stock-grid input.cell.st-discontinued { background: #eceff3; color: #8b949e; text-decoration: line-through; }
+.stock-grid input.cell.saved { box-shadow: 0 0 0 2px #7bcf8f; }
+.stock-grid input.cell.dup { outline: 2px dashed #d9534f; }
+.stock-grid .add-cell { color: #8b949e; border: 1px dashed #c9d1d9; background: none; border-radius: .25rem; width: 4.5rem; padding: .3rem; cursor: pointer; }
+
+.store-search { margin: 0 0 1rem; }
+.store-search .cp-field { width: 100%; max-width: 28rem; }
+.store-empty { color: #57606a; }

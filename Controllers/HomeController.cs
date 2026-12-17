@@ -39,7 +39,7 @@ namespace ClearStore.Controllers
                 .Include(d => d.ProductGender)
                 .AsNoTracking()
                 .Where(p => _context.ProductInventory
-                    .Any(pi => pi.ProductId == p.Id && pi.IsVisible == true
+                    .Any(pi => pi.ProductId == p.Id && !pi.IsDiscontinued
                         && ((pi.ProductOffice != null && pi.ProductOffice.IsVendor) ? pi.IsAvailable : pi.Quantity > 0)))
                 .Select(p => new ProductDto
                 {
@@ -138,7 +138,7 @@ namespace ClearStore.Controllers
                     if (inventoryItem == null)
                     {
                         var rows = await _context.ProductInventory.Include(i => i.ProductOffice)
-                            .Where(i => i.ProductId == id && i.IsVisible == true
+                            .Where(i => i.ProductId == id && !i.IsDiscontinued
                                         && i.ProductColorId == model.SelectedColorId
                                         && i.ProductSizeId == model.SelectedSizeId)
                             .ToListAsync();
@@ -238,12 +238,12 @@ namespace ClearStore.Controllers
                 .Take(4)
                 .ToListAsync();
 
-            var inventory = _context.ProductInventory.Where(d => d.ProductId == id && d.IsVisible == true);
+            var inventory = _context.ProductInventory.Where(d => d.ProductId == id && !d.IsDiscontinued);
 
             // orderable quantity per colour/size across offices (counted stock, or "available" for vendor rows)
             var stockRows = await _context.ProductInventory.AsNoTracking()
                 .Include(i => i.ProductOffice)
-                .Where(d => d.ProductId == id && d.IsVisible == true)
+                .Where(d => d.ProductId == id && !d.IsDiscontinued)
                 .ToListAsync();
             model.Variants = stockRows
                 .GroupBy(r => new { r.ProductColorId, r.ProductSizeId })

@@ -49,7 +49,7 @@ namespace ClearStore.Controllers.Api
         public async Task<IActionResult> GetInventoryAsync(int productId, [FromQuery] int? colorId, [FromQuery] int? sizeId)
         {
             var query = _context.ProductInventory
-                .Where(pi => pi.ProductId == productId && pi.IsVisible == true);
+                .Where(pi => pi.ProductId == productId && !pi.IsDiscontinued);
 
             if (colorId.HasValue)
             {

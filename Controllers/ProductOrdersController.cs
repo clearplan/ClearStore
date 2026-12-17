@@ -44,8 +44,10 @@ namespace ClearStore.Controllers
             _audit = audit;
         }
 
+        private const int OrdersPageSize = 50;
+
         [Authorize(Policy = Policies.Orders)]
-        public async Task<IActionResult> Index(int? status = null)
+        public async Task<IActionResult> Index(int? status = null, string? q = null, int page = 1)
         {
             var counts = await _context.ProductOrders.AsNoTracking()
                 .GroupBy(o => o.StatusId).Select(g => new { g.Key, N = g.Count() }).ToListAsync();
@@ -57,7 +59,25 @@ namespace ClearStore.Controllers
             var query = _context.ProductOrders.AsNoTracking().Include(d => d.StatusCategory).AsQueryable();
             if (status.HasValue) query = query.Where(o => o.StatusId == status.Value);
 
-            var orders = await query.OrderByDescending(d => d.ProductOrderId).ToListAsync();
+            // every word must match something on the order: number, name, email, address, phone, or an ordered product
+            q = q?.Trim();
+            foreach (var word in (q ?? "").Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(8))
+            {
+                var like = "%" + word.Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]") + "%";
+                int? asId = int.TryParse(word.TrimStart('#'), out var n) ? n : null;
+                query = query.Where(o => (asId != null && o.ProductOrderId == asId)
+                    || EF.Functions.Like(o.Recipient, like) || EF.Functions.Like(o.Email, like) || EF.Functions.Like(o.City, like)
+                    || EF.Functions.Like(o.State, like) || EF.Functions.Like(o.Address, like) || EF.Functions.Like(o.ZipCode, like)
+                    || EF.Functions.Like(o.PhoneNumber, like)
+                    || _context.ProductItems.Any(pi => pi.ProductCartId == o.ProductCartId && pi.Product != null && EF.Functions.Like(pi.Product.Name, like)));
+            }
+
+            var total = await query.CountAsync();
+            var pages = Math.Max(1, (int)Math.Ceiling(total / (double)OrdersPageSize));
+            page = Math.Clamp(page, 1, pages);
+            ViewBag.Query = q; ViewBag.Page = page; ViewBag.Pages = pages; ViewBag.Total = total;
+
+            var orders = await query.OrderByDescending(d => d.ProductOrderId).Skip((page - 1) * OrdersPageSize).Take(OrdersPageSize).ToListAsync();
             return View(orders);
         }
 

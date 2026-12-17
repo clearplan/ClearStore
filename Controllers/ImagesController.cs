@@ -36,7 +36,9 @@ namespace ClearStore.Controllers
                 _ => "application/octet-stream"
             };
 
-            return File(image.ImageData, contentType);
+            // images never change once saved (a replacement gets a new id): let the browser keep them
+            Response.Headers.CacheControl = "private, max-age=604800";
+            return File(image.ImageData, contentType, null, new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{id}-{image.ImageData.Length}\""));
         }
     }
 }
