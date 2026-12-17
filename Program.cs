@@ -47,6 +47,9 @@ builder.Services.AddScoped<ClearStore.Services.NotificationService>();
 builder.Services.AddScoped<ClearStore.Services.OrderWorkflowService>();
 builder.Services.AddScoped<ClearStore.Services.OrderEmailService>();
 builder.Services.AddHttpClient();
+// FedEx replies gzip-compressed: decompress automatically so JSON and error messages are readable.
+builder.Services.AddHttpClient(ClearStore.Services.FedExService.HttpClientName)
+    .ConfigurePrimaryHttpMessageHandler(() => new System.Net.Http.HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All });
 builder.Services.AddScoped<ClearStore.Services.FedExService>();
 
 builder.Services.AddAuthorization(options =>

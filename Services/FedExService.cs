@@ -47,6 +47,7 @@ namespace ClearStore.Services
     /// <summary>FedEx Ship API (REST): OAuth client-credentials token, create shipment (PDF label), cancel shipment.</summary>
     public class FedExService
     {
+        public const string HttpClientName = "fedex";
         public static readonly string[] ServiceTypes = { "GROUND_HOME_DELIVERY", "FEDEX_GROUND", "FEDEX_2_DAY", "STANDARD_OVERNIGHT" };
         public static readonly string[] PickupTypes = { "USE_SCHEDULED_PICKUP", "DROPOFF_AT_FEDEX_LOCATION", "CONTACT_FEDEX_TO_SCHEDULE" };
         private const string P = "FedEx.";
@@ -135,7 +136,7 @@ namespace ClearStore.Services
             var key = $"fedex-token:{c.Environment}:{c.ClientId}";
             if (_cache.TryGetValue(key, out string? cached) && cached != null) return cached;
 
-            var client = _http.CreateClient();
+            var client = _http.CreateClient(HttpClientName);
             var res = await client.PostAsync(c.BaseUrl + "/oauth/token", new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["grant_type"] = "client_credentials",
@@ -170,7 +171,7 @@ namespace ClearStore.Services
             };
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             req.Headers.Add("X-locale", "en_US");
-            var res = await _http.CreateClient().SendAsync(req);
+            var res = await _http.CreateClient(HttpClientName).SendAsync(req);
             var body = await res.Content.ReadAsStringAsync();
             if (res.StatusCode == System.Net.HttpStatusCode.Unauthorized) _cache.Remove($"fedex-token:{c.Environment}:{c.ClientId}");
             if (!res.IsSuccessStatusCode) throw new FedExException(Describe(body, (int)res.StatusCode));
