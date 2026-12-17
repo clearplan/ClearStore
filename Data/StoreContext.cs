@@ -29,6 +29,7 @@ namespace ClearStore.Data
         public virtual DbSet<StoreSetting> StoreSettings { get; set; } = null!;
         public virtual DbSet<AuditLog> AuditLogs { get; set; } = null!;
         public virtual DbSet<OrderShipment> OrderShipments { get; set; } = null!;
+        public virtual DbSet<PickupRequest> PickupRequests { get; set; } = null!;
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

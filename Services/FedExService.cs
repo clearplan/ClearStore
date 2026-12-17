@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Models;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +20,9 @@ namespace ClearStore.Services
         public string ServiceType { get; set; } = "GROUND_HOME_DELIVERY";
         public bool Residential { get; set; } = true;
         public string PickupType { get; set; } = "USE_SCHEDULED_PICKUP";
+        public string PackageLocation { get; set; } = "FRONT";        // where the driver collects packages (Ground pickups)
+        public string PickupReadyTime { get; set; } = "14:00:00";
+        public string PickupCloseTime { get; set; } = "17:00:00";
         public string FromName { get; set; } = "";
         public string FromCompany { get; set; } = "";
         public string FromPhone { get; set; } = "";
@@ -70,6 +73,9 @@ namespace ClearStore.Services
                 ServiceType = Or(await _settings.GetAsync(P + "ServiceType"), "GROUND_HOME_DELIVERY"),
                 Residential = (await _settings.GetAsync(P + "Residential")) != "false",
                 PickupType = Or(await _settings.GetAsync(P + "PickupType"), "USE_SCHEDULED_PICKUP"),
+                PackageLocation = Or(await _settings.GetAsync(P + "PackageLocation"), "FRONT"),
+                PickupReadyTime = Or(await _settings.GetAsync(P + "PickupReadyTime"), "14:00:00"),
+                PickupCloseTime = Or(await _settings.GetAsync(P + "PickupCloseTime"), "17:00:00"),
                 FromName = await _settings.GetAsync(P + "FromName"),
                 FromCompany = await _settings.GetAsync(P + "FromCompany"),
                 FromPhone = await _settings.GetAsync(P + "FromPhone"),
@@ -88,6 +94,10 @@ namespace ClearStore.Services
             return cfg;
         }
 
+        /// <summary>"2:30 PM", "14:30" or "14:30:00" -> "14:30:00" (falls back to the default).</summary>
+        public static string NormalizeTime(string? v, string fallback) =>
+            TimeOnly.TryParse(v, out var t) ? t.ToString("HH:mm:ss") : fallback;
+
         private static string Or(string v, string d) => string.IsNullOrWhiteSpace(v) ? d : v;
 
         /// <summary>Saves the config (caller saves the context). A blank secret keeps the existing one.</summary>
@@ -99,6 +109,9 @@ namespace ClearStore.Services
             await _settings.SetAsync(P + "ServiceType", ServiceTypes.Contains(c.ServiceType) ? c.ServiceType : ServiceTypes[0], user);
             await _settings.SetAsync(P + "Residential", c.Residential ? "true" : "false", user);
             await _settings.SetAsync(P + "PickupType", PickupTypes.Contains(c.PickupType) ? c.PickupType : PickupTypes[0], user);
+            await _settings.SetAsync(P + "PackageLocation", string.IsNullOrWhiteSpace(c.PackageLocation) ? "FRONT" : c.PackageLocation.Trim().ToUpperInvariant(), user);
+            await _settings.SetAsync(P + "PickupReadyTime", NormalizeTime(c.PickupReadyTime, "14:00:00"), user);
+            await _settings.SetAsync(P + "PickupCloseTime", NormalizeTime(c.PickupCloseTime, "17:00:00"), user);
             await _settings.SetAsync(P + "FromName", c.FromName?.Trim(), user);
             await _settings.SetAsync(P + "FromCompany", c.FromCompany?.Trim(), user);
             await _settings.SetAsync(P + "FromPhone", c.FromPhone?.Trim(), user);
@@ -198,7 +211,7 @@ namespace ClearStore.Services
         }
 
         /// <summary>Creates a shipment and returns (tracking number, PDF label bytes).</summary>
-        public async Task<(string Tracking, byte[] Pdf)> CreateLabelAsync(FedExConfig c, ProductOrder o, decimal weightLbs)
+        public async Task<(string Tracking, byte[] Pdf)> CreateLabelAsync(FedExConfig c, ProductOrder o, decimal weightLbs, bool? residential = null)
         {
             if (!c.IsComplete) throw new FedExException("FedEx isn't fully set up yet (Admin > FedEx).");
 
@@ -232,11 +245,12 @@ namespace ClearStore.Services
                                 stateOrProvinceCode = (o.State ?? "").Trim().ToUpperInvariant(),
                                 postalCode = (o.ZipCode ?? "").Trim(),
                                 countryCode = "US",
-                                residential = c.Residential
+                                residential = residential ?? c.Residential
                             }
                         }
                     },
-                    shippingChargesPayment = new { paymentType = "SENDER" },
+                    totalWeight = Math.Round(weightLbs, 1),
+                    shippingChargesPayment = new { paymentType = "SENDER", payor = new { responsibleParty = new { accountNumber = new { value = c.AccountNumber } } } },
                     labelSpecification = new { imageType = "PDF", labelStockType = "PAPER_85X11_TOP_HALF_LABEL" },
                     customerReferences = new[] { new { customerReferenceType = "CUSTOMER_REFERENCE", value = "ClearStore #" + o.ProductOrderId } },
                     requestedPackageLineItems = new[] { new { weight = new { units = "LB", value = Math.Round(weightLbs, 1) } } }
@@ -267,6 +281,131 @@ namespace ClearStore.Services
                 senderCountryCode = "US",
                 trackingNumber,
                 deletionControl = "DELETE_ALL_PACKAGES"
+            });
+        }
+
+        // ---------- Address Validation ----------
+
+        public record AddressCheck(bool Valid, bool Changed, string Street, string City, string State, string Zip, string? Classification, List<string> Problems);
+
+        private static string Squash(string? s) => Regex.Replace((s ?? "").ToUpperInvariant(), "[^A-Z0-9]", "");
+
+        /// <summary>Validate/standardize a US recipient address (POST /address/v1/addresses/resolve).</summary>
+        public async Task<AddressCheck> ValidateAddressAsync(FedExConfig c, string? street, string? city, string? state, string? zip)
+        {
+            var payload = new
+            {
+                addressesToValidate = new[]
+                {
+                    new
+                    {
+                        address = new { streetLines = StreetLines(street), city = (city ?? "").Trim(), stateOrProvinceCode = (state ?? "").Trim().ToUpperInvariant(), postalCode = (zip ?? "").Trim(), countryCode = "US" },
+                        clientReferenceId = "order"
+                    }
+                }
+            };
+            using var doc = await PostAsync(c, HttpMethod.Post, "/address/v1/addresses/resolve", payload);
+            var arr = doc.RootElement.TryGetProperty("output", out var o) && o.TryGetProperty("resolvedAddresses", out var ra) ? ra : default;
+            if (arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() == 0)
+                return new AddressCheck(false, false, street ?? "", city ?? "", state ?? "", zip ?? "", null, new() { "FedEx could not match this address." });
+
+            var a = arr[0];
+            string Attr(string name)
+            {
+                if (a.TryGetProperty("attributes", out var at) && at.ValueKind == JsonValueKind.Object)
+                    foreach (var p in at.EnumerateObject())
+                        if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) return p.Value.ToString().ToLowerInvariant();
+                return "";
+            }
+
+            var lines = a.TryGetProperty("streetLinesToken", out var sl) && sl.ValueKind == JsonValueKind.Array
+                ? sl.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).ToList() : new List<string>();
+            var rCity = a.TryGetProperty("city", out var ci) ? ci.GetString() ?? "" : "";
+            var rState = a.TryGetProperty("stateOrProvinceCode", out var st) ? st.GetString() ?? "" : "";
+            var rZip = a.TryGetProperty("parsedPostalCode", out var pz) && pz.TryGetProperty("base", out var bz) ? bz.GetString() ?? "" : "";
+            var cls = a.TryGetProperty("classification", out var cl) ? cl.GetString() : null;
+
+            var problems = new List<string>();
+            if (Attr("Resolved") == "false") problems.Add("FedEx couldn't resolve this to a real address.");
+            if (Attr("DPV") == "false") problems.Add("The street address couldn't be confirmed as a deliverable address.");
+            if (Attr("InterpolatedStreetAddress") == "true") problems.Add("The house number couldn't be confirmed on that street.");
+            if (Attr("SuiteRequiredButMissing") == "true") problems.Add("An apartment / suite number appears to be missing.");
+            if (a.TryGetProperty("postOfficeBox", out var pob) && pob.ValueKind == JsonValueKind.True) problems.Add("This is a P.O. box (FedEx Ground can't deliver to P.O. boxes).");
+            if (lines.Count == 0 || string.IsNullOrEmpty(rZip)) problems.Add("FedEx returned an incomplete address.");
+
+            // FedEx can't add or keep apartment/suite details: re-attach ours if it dropped them
+            var newStreet = string.Join(", ", lines);
+            var sec = Regex.Match(street ?? "", @"(?i)\b(apt|apartment|unit|suite|ste|bldg|building|floor|fl|room|rm)\b\.?\s*#?\s*\S+|#\s*\S+");
+            if (sec.Success && !Squash(newStreet).Contains(Squash(sec.Value))) newStreet = (newStreet + " " + sec.Value).Trim();
+
+            var changed = Squash(newStreet) != Squash(street) || Squash(rCity) != Squash(city) || Squash(rState) != Squash(state) || (rZip.Length > 0 && Squash(rZip) != Squash((zip ?? "").Split('-')[0]));
+            return new AddressCheck(problems.Count == 0, changed, newStreet, rCity, rState, rZip, cls, problems);
+        }
+
+        // ---------- Pickup Request (FedEx Ground) ----------
+
+        public record PickupOption(string Date, bool Available, string? CutOff, string? DefaultReady, List<string> ReadyTimes, List<string> LatestTimes);
+
+        /// <summary>Which times FedEx can pick up on a given day (POST /pickup/v1/pickups/availabilities).</summary>
+        public async Task<List<PickupOption>> GetPickupOptionsAsync(FedExConfig c, DateOnly date)
+        {
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var payload = new
+            {
+                pickupAddress = new { postalCode = c.FromZip, countryCode = "US", stateOrProvinceCode = c.FromState, city = c.FromCity, streetLines = StreetLines(c.FromStreet) },
+                dispatchDate = date.ToString("yyyy-MM-dd"),
+                pickupRequestType = new[] { date <= today ? "SAME_DAY" : "FUTURE_DAY" },
+                carriers = new[] { "FDXG" },
+                countryRelationship = "DOMESTIC"
+            };
+            using var doc = await PostAsync(c, HttpMethod.Post, "/pickup/v1/pickups/availabilities", payload);
+            var list = new List<PickupOption>();
+            if (doc.RootElement.TryGetProperty("output", out var o) && o.TryGetProperty("options", out var opts) && opts.ValueKind == JsonValueKind.Array)
+                foreach (var x in opts.EnumerateArray())
+                {
+                    string? S(string n) => x.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+                    List<string> L(string n) => x.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(e => e.GetString() ?? "").Where(e => e.Length > 0).ToList() : new();
+                    list.Add(new PickupOption(S("pickupDate") ?? date.ToString("yyyy-MM-dd"), !x.TryGetProperty("available", out var av) || av.ValueKind != JsonValueKind.False,
+                        S("cutOffTime"), S("defaultReadyTime"), L("readyTimeOptions"), L("latestTimeOptions")));
+                }
+            return list;
+        }
+
+        /// <summary>Request a Ground pickup. Returns (confirmation code, location).</summary>
+        public async Task<(string Code, string? Location)> CreatePickupAsync(FedExConfig c, DateOnly date, string readyTime, string closeTime)
+        {
+            if (!c.IsComplete) throw new FedExException("FedEx isn't fully set up yet (Admin > FedEx).");
+            var payload = new
+            {
+                associatedAccountNumber = new { value = c.AccountNumber },
+                originDetail = new
+                {
+                    pickupLocation = new
+                    {
+                        contact = new { personName = c.FromName, phoneNumber = Digits(c.FromPhone) },
+                        address = new { streetLines = StreetLines(c.FromStreet), city = c.FromCity, stateOrProvinceCode = c.FromState, postalCode = c.FromZip, countryCode = "US" }
+                    },
+                    packageLocation = c.PackageLocation,
+                    readyDateTimestamp = $"{date:yyyy-MM-dd}T{NormalizeTime(readyTime, c.PickupReadyTime)}Z",
+                    customerCloseTime = NormalizeTime(closeTime, c.PickupCloseTime)
+                },
+                carrierCode = "FDXG"
+            };
+            using var doc = await PostAsync(c, HttpMethod.Post, "/pickup/v1/pickups", payload);
+            var o = doc.RootElement.GetProperty("output");
+            var code = o.TryGetProperty("pickupConfirmationCode", out var pc) ? pc.GetString() : null;
+            if (string.IsNullOrEmpty(code)) throw new FedExException("FedEx accepted the pickup request but returned no confirmation code.");
+            return (code, o.TryGetProperty("location", out var l) ? l.GetString() : null);
+        }
+
+        public async Task CancelPickupAsync(FedExConfig c, string confirmationCode, DateOnly date)
+        {
+            using var _ = await PostAsync(c, HttpMethod.Put, "/pickup/v1/pickups/cancel", new
+            {
+                associatedAccountNumber = new { value = c.AccountNumber },
+                pickupConfirmationCode = confirmationCode,
+                carrierCode = "FDXG",
+                scheduledDate = date.ToString("yyyy-MM-dd")
             });
         }
     }

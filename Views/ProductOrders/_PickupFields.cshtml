@@ -1,0 +1,19 @@
+﻿@model string
+@{
+    var parts = (Model ?? "14:00:00|17:00:00").Split('|');
+    var tomorrow = DateTime.Now.Date.AddDays(1);
+    while (tomorrow.DayOfWeek == DayOfWeek.Saturday || tomorrow.DayOfWeek == DayOfWeek.Sunday) { tomorrow = tomorrow.AddDays(1); }
+}
+<div class="cp-field-group" style="width:11rem">
+    <label class="cp-field-label">Pickup day</label>
+    <input class="cp-field" type="date" name="pickupDate" value="@tomorrow.ToString("yyyy-MM-dd")" min="@DateTime.Now.ToString("yyyy-MM-dd")" max="@DateTime.Now.AddDays(14).ToString("yyyy-MM-dd")" />
+</div>
+<div class="cp-field-group" style="width:9rem">
+    <label class="cp-field-label">Ready at</label>
+    <select class="cp-field" name="readyTime"><option value="@parts[0]">@parts[0]</option></select>
+</div>
+<div class="cp-field-group" style="width:9rem">
+    <label class="cp-field-label">Latest</label>
+    <select class="cp-field" name="closeTime"><option value="@parts[1]">@parts[1]</option></select>
+</div>
+<div class="pickup-msg fs-14" style="flex-basis:100%"></div>
