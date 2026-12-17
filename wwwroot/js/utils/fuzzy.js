@@ -1,4 +1,4 @@
-// Small typo-tolerant search used by the store and the admin lists (no dependencies).
+﻿// Small typo-tolerant search used by the store and the admin lists (no dependencies).
 // A query matches an item when EVERY query word matches some word of the item's text, either exactly,
 // as a prefix/substring, or within a small edit distance (so "sweter", "cardigon" or "bleu" still find things).
 
@@ -21,12 +21,13 @@ function within(a, b, max) {
     return prev[b.length] <= max;
 }
 
-const allowance = len => (len <= 3 ? 0 : len <= 6 ? 1 : 2);
+// typo allowance by word length: none up to 3 letters, 1 for 4-7, 2 for 8+ (applied to the name only, so "golf" no longer matches "gold" in a description)
+const allowance = len => (len <= 3 ? 0 : len <= 7 ? 1 : 2);
 
-// score of one query word against a list of item words (0 = no match)
-function tokenScore(token, itemWords) {
+// score of one query word against a list of item words (0 = no match). `fuzzy` allows typos.
+function tokenScore(token, itemWords, fuzzy) {
     let best = 0;
-    const max = allowance(token.length);
+    const max = fuzzy ? allowance(token.length) : 0;
     for (const w of itemWords) {
         if (w === token) return 4;
         if (w.startsWith(token)) best = Math.max(best, 3);
@@ -36,15 +37,22 @@ function tokenScore(token, itemWords) {
     return best;
 }
 
-/** Returns a function text -> score (0 when it doesn't match). An empty query matches everything. */
+/**
+ * Returns a function (text, nameText?) -> score (0 when it doesn't match). An empty query matches everything.
+ * Every query word must match. Typos are tolerated only in the name; the rest of the text (description, gender...) must
+ * match exactly, as a prefix, or as part of a word. A word found in the name scores double, so name matches sort first.
+ */
 export function matcher(query) {
     const tokens = words(query);
-    return text => {
+    return (text, nameText) => {
         if (tokens.length === 0) return 1;
         const itemWords = words(text);
+        const nameWords = nameText ? words(nameText) : null;
         let total = 0;
         for (const t of tokens) {
-            const s = tokenScore(t, itemWords);
+            const inName = nameWords ? tokenScore(t, nameWords, true) : 0;
+            const inText = tokenScore(t, itemWords, !nameWords);   // no name given: whole text is the name-like field
+            const s = Math.max(inName * 2, inText);
             if (s === 0) return 0;
             total += s;
         }
@@ -52,18 +60,24 @@ export function matcher(query) {
     };
 }
 
-/** Wire a search box to a list. `items` are elements; `getText(el)` returns their searchable text; `apply()` runs after each change. */
-export function wireSearch({ input, items, getText = el => el.dataset.search || el.textContent, onChange }) {
-    const cache = new Map(items.map(el => [el, getText(el)]));
-    const state = { matches: new Set(items), query: '' };
+/** Wire a search box to a list. `getName(el)` (optional) is the part of the text where typos are tolerated and matches rank higher. */
+export function wireSearch({ input, items, getText = el => el.dataset.search || el.textContent, getName = el => el.dataset.name, onChange }) {
+    const cache = new Map(items.map(el => [el, [getText(el), getName(el)]]));
+    const state = { matches: new Set(items), scores: new Map(), query: '' };
     let timer;
     const run = (notify = true) => {
         const m = matcher(input.value);
         state.query = input.value;
-        state.matches = new Set(items.filter(el => m(cache.get(el)) > 0));
+        state.scores = new Map();
+        state.matches = new Set();
+        for (const el of items) {
+            const [text, name] = cache.get(el);
+            const score = m(text, name);
+            if (score > 0) { state.matches.add(el); state.scores.set(el, score); }
+        }
         if (notify && onChange) onChange(state);
     };
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 80); });
-    run(false);   // initial state only: callers apply their own filters once everything is set up
+    run(false);
     return state;
 }

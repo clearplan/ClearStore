@@ -47,6 +47,7 @@ class Home {
             const searchOk = !this.search || this.search.matches.has(product);
 
             product.style.display = genderOk && searchOk ? 'block' : 'none';
+            product.style.order = this.search && this.search.query.trim() ? -(this.search.scores.get(product) || 0) : 0;   // best matches first
             if (genderOk && searchOk) shown++;
         });
 

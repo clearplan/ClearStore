@@ -34,7 +34,7 @@
                 @foreach (var r in rows)
                 {
                     var p = r.Product;
-                    <tr data-row data-id="@p.Id" data-search="@r.Search" data-shown="@(p.IsVisible ? "true" : "false")" data-apparel="@(p.IsApparel ? "true" : "false")" data-attention="@(r.NeedsAttention ? "true" : "false")">
+                    <tr data-row data-id="@p.Id" data-name="@p.Name" data-search="@r.Search" data-shown="@(p.IsVisible ? "true" : "false")" data-apparel="@(p.IsApparel ? "true" : "false")" data-attention="@(r.NeedsAttention ? "true" : "false")">
                         <td>
                             <div class="hstack gap">
                                 @if (r.ImageId != null) { <img src="@Url.Action("GetImage", "Images", new { id = r.ImageId })" class="img-6 fit-contain" alt="" loading="lazy" /> }
