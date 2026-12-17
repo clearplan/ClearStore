@@ -3,7 +3,7 @@ import { wireSearch } from '/js/utils/fuzzy.js';
 // Count sheet: filter + edit-in-place. Every change is a small, validated API call (see ApiStockController).
 const root = document.querySelector('[data-count-sheet]');
 const rows = [...root.querySelectorAll('[data-line]')];
-const groups = [...root.querySelectorAll('[data-group]')];
+const groups = [...root.querySelectorAll('tbody[data-group]')];
 const status = document.querySelector('[data-status-msg]');
 const search = document.querySelector('[data-search-box]');
 const officeSel = document.querySelector('[data-office-filter]');

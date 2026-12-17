@@ -273,3 +273,47 @@
 .report-bar { display: block; height: 4px; background: #7aa7e0; border-radius: 2px; margin-top: 2px; min-width: 2px; }
 .report-card { text-decoration: none; color: inherit; }
 .report-card:hover h4 { color: var(--cp-color-blue); }
+
+/* the tick overlay must never swallow clicks (a bare <span class="cp-check"> isn't a label, so it could block un-ticking) */
+.cp-check::after { pointer-events: none; }
+
+/* stock count: product header */
+.stock-product-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.stock-product-head b { margin-left: .25rem; }
+.stock-nostock { display: flex; align-items: center; gap: .75rem; margin: .35rem 0; list-style: none; }
+.cp-region ul:has(> .stock-nostock) { padding-left: 0; }
+
+/* stock grid: even columns, centred ticks */
+.stock-grid th, .stock-grid td { min-width: 5.5rem; }
+.stock-grid td.vendor-cell .cp-check { justify-content: center; }
+.stock-grid td.vendor-cell { height: 2.25rem; }
+.report-table td.report-open { text-align: right; width: 1%; white-space: nowrap; }
+
+
+/* reports landing: equal tiles with a small chart each */
+.report-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1rem; }
+@media (max-width: 1100px) { .report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) { .report-grid { grid-template-columns: minmax(0, 1fr); } }
+.report-tile { display: flex; flex-direction: column; gap: .15rem; padding: 1.1rem 1.25rem 1rem; border: 1px solid #d0d7de; border-radius: .6rem; background: #fff; text-decoration: none; color: inherit; transition: box-shadow .15s, border-color .15s; min-height: 17rem; }
+.report-tile:hover { border-color: var(--cp-color-blue); box-shadow: 0 2px 10px rgba(11, 92, 173, .12); }
+.rt-head { display: flex; justify-content: space-between; align-items: baseline; }
+.rt-head h4 { margin: 0; font-size: 1rem; }
+.rt-open { font-size: .85rem; color: var(--cp-color-blue); opacity: 0; transition: opacity .15s; }
+.report-tile:hover .rt-open, .report-tile:focus-visible .rt-open { opacity: 1; }
+.rt-headline { font-size: 1.6rem; font-weight: 700; line-height: 1.2; margin-top: .35rem; }
+.rt-sub { color: #57606a; font-size: .85rem; min-height: 1.2rem; }
+.rt-chart { flex: 1; display: flex; flex-direction: column; justify-content: center; margin: .6rem 0; min-height: 6.5rem; }
+.rt-desc { margin: 0; color: #57606a; font-size: .8rem; }
+.rt-empty { color: #8b949e; font-size: .85rem; text-align: center; }
+.rt-bars { display: flex; flex-direction: column; gap: .35rem; }
+.rt-bar { display: grid; grid-template-columns: 38% 1fr 3rem; align-items: center; gap: .5rem; font-size: .8rem; }
+.rt-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #33414e; }
+.rt-bar-track { height: .55rem; background: #eef1f4; border-radius: 4px; overflow: hidden; }
+.rt-bar-fill { display: block; height: 100%; background: var(--cp-color-blue); border-radius: 0 4px 4px 0; min-width: 2px; }
+.rt-bar-value { text-align: right; font-variant-numeric: tabular-nums; color: #33414e; }
+.rt-spark { width: 100%; height: 4.5rem; }
+.rt-spark-area { fill: rgba(11, 92, 173, .12); }
+.rt-spark-line { stroke: var(--cp-color-blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rt-spark-axis { display: flex; justify-content: space-between; font-size: .75rem; color: #8b949e; }
+
+[hidden] { display: none !important; }

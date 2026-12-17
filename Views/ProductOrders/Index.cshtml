@@ -50,9 +50,9 @@
                 {
                     var phoneNumber = ClearStore.Extensions.GeneralExtensions.FormatPhone(order.PhoneNumber) ?? "N/A";
                     <tr>
-                        <td><a asp-action="Details" asp-route-id="@order.ProductOrderId" class="link">#@order.ProductOrderId</a></td>
+                        <td><a asp-action="Details" asp-route-id="@order.ProductOrderId" class="cp-button compact gray">#@order.ProductOrderId</a></td>
                         <td>@OrderStatus.Name(order.StatusId)</td>
-                        <td><a asp-action="Details" asp-route-id="@order.ProductOrderId" class="link">@order.Recipient</a></td>
+                        <td>@order.Recipient</td>
                         <td>@order.Address</td>
                         <td>@order.City</td>
                         <td>@order.State</td>

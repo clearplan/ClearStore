@@ -1,4 +1,4 @@
-@model ClearStore.Controllers.ReportModel
+﻿@model ClearStore.Controllers.ReportModel
 @{
     ViewData["Title"] = Model.Title;
     string QueryWith(bool csv)
@@ -60,6 +60,7 @@
                                     var numeric = t.Rows[0].Count > i && (t.Rows[0][i].Css ?? "").Contains("num");
                                     <th class="@(numeric ? "num" : "")">@t.Columns[i]</th>
                                 }
+                                <th></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -70,10 +71,12 @@
                                     {
                                         var c = row[i];
                                         <td class="@c.Css">
-                                            @if (c.Href != null) { <a href="@c.Href" class="link">@c.Text</a> } else { @c.Text }
+                                            @c.Text
                                             @if (t.BarColumn == i && max > 0 && c.Number > 0) { <span class="report-bar" style="width:@(((c.Number ?? 0) / max * 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></span> }
                                         </td>
                                     }
+                                    @{ var link = row.FirstOrDefault(x => x.Href != null); }
+                                    <td class="report-open">@if (link != null) { <a href="@link.Href" class="cp-button compact gray">Open</a> }</td>
                                 </tr>
                             }
                         </tbody>

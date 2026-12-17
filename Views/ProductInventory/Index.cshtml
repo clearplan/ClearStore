@@ -1,4 +1,4 @@
-@model ClearStore.Controllers.ProductInventoryController.CountSheetModel
+﻿@model ClearStore.Controllers.ProductInventoryController.CountSheetModel
 @{
     ViewData["Title"] = "Stock count";
     var lines = Model.Lines;
@@ -40,11 +40,12 @@
                     <tbody data-group="@g.Key">
                         <tr class="stock-product">
                             <td colspan="7">
-                                <b>@first.Product</b>
-                                @if (!first.ProductShown) { <span class="stock-badge discontinued" title="The product is switched off in the store">Product hidden</span> }
-                                <a asp-action="Edit" asp-route-productId="@g.Key" class="link">Size &times; color grid</a>
-                                <span class="stock-sep">&middot;</span>
-                                <a asp-controller="Products" asp-action="Edit" asp-route-id="@g.Key" class="link">Product details</a>
+                                <div class="stock-product-head">
+                                    <a asp-action="Edit" asp-route-productId="@g.Key" class="cp-button compact filled blue">Size &times; color grid</a>
+                                    <a asp-controller="Products" asp-action="Edit" asp-route-id="@g.Key" class="cp-button compact gray">Product details</a>
+                                    <b>@first.Product</b>
+                                    @if (!first.ProductShown) { <span class="stock-badge discontinued" title="The product is switched off in the store">Product hidden</span> }
+                                </div>
                             </td>
                         </tr>
                         @foreach (var l in g)
@@ -84,7 +85,7 @@
             <details class="cp-region">
                 <summary>@Model.ProductsWithoutStock.Count products have no stock lines yet</summary>
                 <ul>
-                    @foreach (var p in Model.ProductsWithoutStock) { <li>@p.Name &ndash; <a asp-action="Edit" asp-route-productId="@p.Id" class="link">add stock</a></li> }
+                    @foreach (var p in Model.ProductsWithoutStock) { <li class="stock-nostock"><span>@p.Name</span> <a asp-action="Edit" asp-route-productId="@p.Id" class="cp-button compact gray">Add stock</a></li> }
                 </ul>
             </details>
         }

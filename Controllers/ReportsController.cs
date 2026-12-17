@@ -26,6 +26,16 @@ namespace ClearStore.Controllers
 
     public record ReportInfo(string Key, string Title, string Description);
 
+    public class ReportPreview
+    {
+        public required ReportInfo Info { get; set; }
+        public string Headline { get; set; } = "";
+        public string? Sub { get; set; }
+        public string Kind { get; set; } = "stat";               // bars | spark | stat
+        public List<(string Label, double Value, string Text)> Bars { get; set; } = new();
+        public List<(string Label, double Value)> Series { get; set; } = new();
+    }
+
     public record ReportFilter(string Name, string Label, List<(string Value, string Text)> Options, string Selected);
 
     public class ReportModel
@@ -77,7 +87,13 @@ namespace ClearStore.Controllers
         private record LineRow(int OrderId, DateTime? Created, string Person, string? State, int ProductId, string Product, string? Size, string? Color, int Qty);
 
         /// <summary>Orders that count as "ordered": not rejected or cancelled, and a cart submitted twice counts once.</summary>
-        private async Task<List<OrderRow>> LoadOrdersAsync()
+        private List<OrderRow>? _orders;
+        private List<LineRow>? _lines;
+
+        private async Task<List<OrderRow>> LoadOrdersAsync() => _orders ??= await QueryOrdersAsync();
+        private async Task<List<LineRow>> LoadLinesAsync() => _lines ??= await QueryLinesAsync();
+
+        private async Task<List<OrderRow>> QueryOrdersAsync()
         {
             var counted = new[] { OrderStatus.Submitted, OrderStatus.Approved, OrderStatus.Complete };
             var raw = await _context.ProductOrders.AsNoTracking()
@@ -89,7 +105,7 @@ namespace ClearStore.Controllers
                 o.Recipient?.Trim(), o.State?.Trim().ToUpperInvariant(), o.Status, o.ApprovedDate, o.CompletedDate, o.RejectedDate, o.RejectionNote, o.IsLegacy)).ToList();
         }
 
-        private async Task<List<LineRow>> LoadLinesAsync()
+        private async Task<List<LineRow>> QueryLinesAsync()
         {
             var counted = new[] { OrderStatus.Submitted, OrderStatus.Approved, OrderStatus.Complete };
             var raw = await (from o in _context.ProductOrders.AsNoTracking()
@@ -126,7 +142,91 @@ namespace ClearStore.Controllers
         // ---------- pages ----------
 
         [HttpGet("")]
-        public IActionResult Index() => View(Catalog);
+        public async Task<IActionResult> Index()
+        {
+            var previews = new List<ReportPreview>();
+            foreach (var info in Catalog)
+            {
+                var p = new ReportPreview { Info = info };
+                try { await FillPreviewAsync(p); }
+                catch { p.Kind = "stat"; p.Headline = "Open the report"; }
+                previews.Add(p);
+            }
+            return View(previews);
+        }
+
+        private static string Short(string s) => s.Contains('@') ? s[..s.IndexOf('@')] : s;
+
+        private static List<(string, double, string)> TopBars(ReportTable t, int labelCol, int valueCol, int n, Func<string, string>? label = null) =>
+            t.Rows.Take(n).Select(r => (label == null ? r[labelCol].Text : label(r[labelCol].Text), r[valueCol].Number ?? 0, r[valueCol].Text)).ToList();
+
+        private async Task FillPreviewAsync(ReportPreview p)
+        {
+            switch (p.Info.Key)
+            {
+                case "people":
+                {
+                    var m = await PeopleAsync("12m");
+                    p.Kind = "bars"; p.Headline = m.Summary[0].Split(" from ")[1].Replace(" people", "") + " people"; p.Sub = "ordering in the last 12 months";
+                    p.Bars = TopBars(m.Tables[0], 0, 2, 5, Short);
+                    break;
+                }
+                case "years":
+                {
+                    var m = await YearsAsync(); var t = m.Tables[0];
+                    p.Kind = "spark"; p.Headline = t.Rows[0][1].Text + " orders"; p.Sub = $"{t.Rows[0][0].Text}" + (string.IsNullOrEmpty(t.Rows[0][2].Text) ? "" : $" · {t.Rows[0][2].Text} vs last year");
+                    p.Series = t.Rows.AsEnumerable().Reverse().Select(r => (r[0].Text.Substring(0, 4), r[1].Number ?? 0)).ToList();
+                    break;
+                }
+                case "products":
+                {
+                    var m = await ProductsAsync("12m", "most");
+                    p.Kind = "bars"; p.Headline = m.Summary[1].Replace(" ordered", ""); p.Sub = "in the last 12 months";
+                    p.Bars = TopBars(m.Tables[0], 0, 2, 5);
+                    break;
+                }
+                case "lowstock":
+                {
+                    var m = await LowStockAsync("attention"); var t = m.Tables[0];
+                    int Cnt(string label) => t.Rows.Count(r => r[6].Text == label);
+                    p.Kind = "bars"; p.Headline = $"{t.Rows.Count} need attention"; p.Sub = $"{m.Tables[1].Rows.Count} products shown but not orderable";
+                    p.Bars = new() { ("Negative", Cnt("Negative stock"), Cnt("Negative stock").ToString()), ("Out of stock", Cnt("Out of stock"), Cnt("Out of stock").ToString()), ("Low stock", Cnt("Low stock"), Cnt("Low stock").ToString()) };
+                    break;
+                }
+                case "jni":
+                {
+                    var m = await JniAsync();
+                    p.Kind = "bars"; p.Headline = m.Summary[0].Split(" items")[0] + " not invoiced"; p.Sub = "approved JNI items without an invoice number";
+                    p.Bars = TopBars(m.Tables[0], 0, 1, 4);
+                    break;
+                }
+                case "approvals":
+                {
+                    var m = await ApprovalsAsync();
+                    if (m.Tables[0].Rows.Count == 0 || m.Tables.Count < 2) { p.Kind = "stat"; p.Headline = "Not started"; p.Sub = "No orders have gone through approval yet"; }
+                    else { p.Kind = "bars"; p.Headline = m.Summary[1].Replace(" waiting for approval now", " waiting"); p.Sub = "since the approval workflow began"; p.Bars = TopBars(m.Tables[1], 0, 1, 5); }
+                    break;
+                }
+                case "states":
+                {
+                    var m = await StatesAsync("12m");
+                    p.Kind = "bars"; p.Headline = m.Summary[0].Split(" to ")[1]; p.Sub = "last 12 months"; p.Bars = TopBars(m.Tables[0], 0, 1, 5);
+                    break;
+                }
+                case "sizes":
+                {
+                    var m = await SizesAsync("12m"); var t = m.Tables[0];
+                    p.Kind = "bars"; p.Headline = t.Rows.Count > 0 ? $"Most ordered: {t.Rows[0][0].Text}" : "No data"; p.Sub = "units by size, last 12 months"; p.Bars = TopBars(t, 0, 1, 5);
+                    break;
+                }
+                case "deadstock":
+                {
+                    var m = await DeadStockAsync(); var t = m.Tables[0];
+                    p.Kind = "bars"; p.Headline = m.Summary[0].Split(',')[0]; p.Sub = "in stock, not ordered in 12 months"; p.Bars = TopBars(t, 0, 1, 5);
+                    break;
+                }
+            }
+        }
 
         [HttpGet("{key}")]
         public async Task<IActionResult> Show(string key, string? period, string? view, bool csv = false)

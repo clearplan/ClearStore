@@ -1,4 +1,4 @@
-// Size x colour stock grid for one product, one grid per office. All edits are small API calls to /api/stock.
+﻿// Size x colour stock grid for one product, one grid per office. All edits are small API calls to /api/stock.
 const data = JSON.parse(document.getElementById('matrixData').textContent);
 const host = document.querySelector('[data-matrix]');
 const optionsRegion = document.querySelector('[data-options-region]');
@@ -55,7 +55,7 @@ function render() {
                 if (row) {
                     const dup = [...dupIds].some(id => { const d = data.rows.find(r => r.id === id); return key(d.sizeId, d.colorId, d.officeId) === k; });
                     if (office.vendor)
-                        parts.push(`<td><label class="cp-check"><input type="checkbox" data-key="${k}" data-act="avail" data-id="${row.id}" ${row.available ? 'checked' : ''} ${row.discontinued ? 'disabled' : ''} title="${esc(row.label)}"/> <span class="fs-14">${row.discontinued ? 'disc.' : 'avail.'}</span></label></td>`);
+                        parts.push(`<td class="vendor-cell"><label class="cp-check" title="${esc(row.discontinued ? 'Discontinued (restore it in Variant options)' : row.available ? 'Available from the vendor' : 'Not available')}"><input type="checkbox" data-key="${k}" data-act="avail" data-id="${row.id}" ${row.available ? 'checked' : ''} ${row.discontinued ? 'disabled' : ''} aria-label="Available"/></label></td>`);
                     else
                         parts.push(`<td><input class="cell st-${row.status} ${dup ? 'dup' : ''}" data-key="${k}" data-act="qty" data-id="${row.id}" data-original="${row.quantity ?? ''}" value="${row.quantity ?? ''}" inputmode="numeric" title="${esc(row.label)}${dup ? ' – duplicate rows exist, see Variant options' : ''}"/></td>`);
                 } else if (office.vendor) {

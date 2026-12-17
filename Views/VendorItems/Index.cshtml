@@ -54,7 +54,7 @@
                     var stale = l.Invoice == null && age > Model.AgingDays;
                     <tr style="@(stale ? "background:#fff4e5" : "")">
                         <td><span class="cp-check"><input type="checkbox" name="itemIds" value="@l.ItemId" class="sel" /></span></td>
-                        <td><a asp-controller="ProductOrders" asp-action="Details" asp-route-id="@l.OrderId" class="link">#@l.OrderId</a></td>
+                        <td><a asp-controller="ProductOrders" asp-action="Details" asp-route-id="@l.OrderId" class="cp-button compact gray">#@l.OrderId</a></td>
                         <td>@l.OrderDate?.ToString("MMM d, yyyy")@if (stale) { <div class="fs-14">@((int)age) days ago</div> }</td>
                         <td>@l.Recipient</td>
                         <td>@l.Product@(string.IsNullOrWhiteSpace(l.Size) && string.IsNullOrWhiteSpace(l.Color) ? "" : " – " + string.Join(" · ", new[] { l.Size?.Trim(), l.Color?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))))</td>

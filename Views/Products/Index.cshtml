@@ -55,8 +55,8 @@
                         <td><span class="cp-check"><input type="checkbox" data-shown-switch checked="@p.IsVisible" aria-label="Shown in store" /></span></td>
                         <td>
                             <div class="hstack gap">
-                                <a asp-controller="ProductInventory" asp-action="Edit" asp-route-productId="@p.Id" class="link">Stock</a>
-                                <a asp-action="Edit" asp-route-id="@p.Id" class="link">Details</a>
+                                <a asp-controller="ProductInventory" asp-action="Edit" asp-route-productId="@p.Id" class="cp-button compact filled blue">Stock</a>
+                                <a asp-action="Edit" asp-route-id="@p.Id" class="cp-button compact gray">Details</a>
                             </div>
                         </td>
                     </tr>

@@ -57,13 +57,13 @@ export function wireSearch({ input, items, getText = el => el.dataset.search || 
     const cache = new Map(items.map(el => [el, getText(el)]));
     const state = { matches: new Set(items), query: '' };
     let timer;
-    const run = () => {
+    const run = (notify = true) => {
         const m = matcher(input.value);
         state.query = input.value;
         state.matches = new Set(items.filter(el => m(cache.get(el)) > 0));
-        if (onChange) onChange(state);
+        if (notify && onChange) onChange(state);
     };
     input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 80); });
-    run();
+    run(false);   // initial state only: callers apply their own filters once everything is set up
     return state;
 }
