@@ -35,18 +35,31 @@
         {
             <section class="cp-frame">
                 <h3>Waiting for approval</h3>
-                <div class="hstack gap-md" style="align-items:start;flex-wrap:wrap">
-                    <form asp-action="Approve" asp-route-id="@o.ProductOrderId" method="post">
+                <p class="fs-14">Approving emails @o.Recipient and sends any JNI items to JNI. Rejecting returns the stock and emails them your note.</p>
+                <div class="decision-actions">
+                    <form asp-action="Approve" asp-route-id="@o.ProductOrderId" method="post" data-confirm="Approve order #@o.ProductOrderId? The requester will be emailed, and any JNI items will be emailed to JNI.">
                         @Html.AntiForgeryToken()
-                        <button type="submit" class="cp-button filled green">Approve order</button>
+                        <button type="submit" class="cp-button filled blue">Approve order</button>
                     </form>
-                    <form asp-action="Reject" asp-route-id="@o.ProductOrderId" method="post" class="vstack gap-md" style="min-width:24rem">
-                        @Html.AntiForgeryToken()
-                        <label class="cp-field-label required" for="note">Rejection note (sent to @o.Recipient)</label>
-                        <textarea id="note" name="note" class="cp-field" rows="3" required maxlength="2000" placeholder="Explain why this order can't be fulfilled"></textarea>
-                        <div><button type="submit" class="cp-button filled warning" data-confirm="Reject this order? The requester will be emailed your note and stock will be returned.">Reject order</button></div>
-                    </form>
+                    <button type="button" class="cp-button filled warning" data-open-dialog="#reject-dialog">Reject order&hellip;</button>
                 </div>
+                <dialog id="reject-dialog" class="app-dialog">
+                    <form asp-action="Reject" asp-route-id="@o.ProductOrderId" method="post">
+                        @Html.AntiForgeryToken()
+                        <div class="dlg-head"><h3>Reject order #@o.ProductOrderId</h3><button type="button" class="cp-button compact gray" data-close-dialog>Close</button></div>
+                        <div class="dlg-body">
+                            <div class="cp-field-group">
+                                <label class="cp-field-label required" for="note">Note to @o.Recipient</label>
+                                <textarea id="note" name="note" class="cp-field" rows="4" required maxlength="2000" placeholder="Explain why this order can't be fulfilled" autofocus></textarea>
+                            </div>
+                            <p class="fs-14">The requester is emailed this note and the stock is returned. A rejected order can't be reopened.</p>
+                        </div>
+                        <div class="dlg-foot">
+                            <button type="button" class="cp-button gray" data-close-dialog>Cancel</button>
+                            <button type="submit" class="cp-button filled warning">Reject order</button>
+                        </div>
+                    </form>
+                </dialog>
             </section>
         }
         else if (status == OrderStatus.Submitted)
