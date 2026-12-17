@@ -45,12 +45,13 @@
                     <button type="button" data-ua-chip="custom" class="cp-button compact gray">Customized (@custom)</button>
                     <button type="button" data-ua-chip="default" class="cp-button compact gray">Group default (@(Model.People.Count - custom))</button>
                     <a asp-action="Index" asp-route-refresh="true" class="cp-button compact gray" title="Re-read the Entra group members">Reload groups</a>
+                    <button type="button" class="cp-button compact filled blue" data-open-dialog="#add-dialog">+ Add person</button>
                 </div>
             </div>
 
             @if (!Model.People.Any())
             {
-                <p>No one is listed yet.</p>
+                <p>No one is listed yet. Use <b>+ Add person</b> above.</p>
             }
             else
             {
@@ -119,31 +120,39 @@
             }
         </section>
 
-        <details class="cp-region ua-add" @(Model.People.Any() ? "" : "open")>
-            <summary><h3 style="display:inline">Add someone who isn't in a group</h3></summary>
-            <form method="post" asp-action="Add" id="add-form" class="ua-add-form">
+        <dialog id="add-dialog" class="app-dialog">
+            <form method="post" asp-action="Add" id="add-form">
                 @Html.AntiForgeryToken()
-                <div class="ua-find">
-                    <label class="cp-field-label required" for="person-q">Name or email</label>
-                    <input class="cp-field" type="text" id="person-q" autocomplete="off" placeholder="Start typing a name, or enter an email" />
-                    <div id="person-results" class="ua-results"></div>
-                    <div class="ua-picked">Will be added as: <b id="person-shown">&ndash;</b></div>
-                    <small id="person-msg" class="text-danger"></small>
-                    <a asp-action="AllowSearch" class="fs-14">Name search not working? Allow it once.</a>
-                    <input type="hidden" name="userPrincipalName" id="person-upn" />
-                    <input type="hidden" name="displayName" id="person-name" />
-                    <input type="hidden" name="objectId" id="person-oid" />
+                <div class="dlg-head">
+                    <h3>Add someone who isn't in a group</h3>
+                    <button type="button" class="cp-button compact gray" data-close-dialog>Close</button>
                 </div>
-                <fieldset class="ua-caps">
-                    <legend class="cp-field-label">Can do</legend>
-                    @foreach (var c in caps)
-                    {
-                        <label class="cp-check"><input type="checkbox" name="caps" value="@c" /> <span>@StoreAdminsController.Describe(c)</span></label>
-                    }
-                </fieldset>
-                <div><button class="cp-button filled blue" type="submit">Add person</button></div>
+                <div class="dlg-body">
+                    <div class="ua-find">
+                        <label class="cp-field-label required" for="person-q">Name or email</label>
+                        <input class="cp-field" type="text" id="person-q" autocomplete="off" placeholder="Start typing a name, or enter an email" />
+                        <div id="person-results" class="ua-results"></div>
+                        <div class="ua-picked">Will be added as: <b id="person-shown">&ndash;</b></div>
+                        <small id="person-msg" class="text-danger"></small>
+                        <div><a asp-action="AllowSearch" class="cp-button compact gray" title="Name search needs a one-time permission">Enable name search</a></div>
+                        <input type="hidden" name="userPrincipalName" id="person-upn" />
+                        <input type="hidden" name="displayName" id="person-name" />
+                        <input type="hidden" name="objectId" id="person-oid" />
+                    </div>
+                    <fieldset class="ua-caps">
+                        <legend class="cp-field-label">Can do</legend>
+                        @foreach (var c in caps)
+                        {
+                            <label class="cp-check"><input type="checkbox" name="caps" value="@c" /> <span>@StoreAdminsController.Describe(c)</span></label>
+                        }
+                    </fieldset>
+                </div>
+                <div class="dlg-foot">
+                    <button type="button" class="cp-button gray" data-close-dialog>Cancel</button>
+                    <button class="cp-button filled blue" type="submit">Add person</button>
+                </div>
             </form>
-        </details>
+        </dialog>
     </div>
 </div>
 

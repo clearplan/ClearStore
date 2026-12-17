@@ -10,6 +10,7 @@
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
             <div class="hstack gap">
+                @if (Model.ProductsWithoutStock.Count > 0) { <button type="button" class="cp-button gray" data-open-dialog="#nostock-dialog">No stock lines (@Model.ProductsWithoutStock.Count)</button> }
                 <a asp-action="Export" class="cp-button success filled flex gap-md"><span>Export to .csv</span><i class="fi fi-save-regular fs-1"></i></a>
             </div>
         </header>
@@ -82,12 +83,15 @@
 
         @if (Model.ProductsWithoutStock.Count > 0)
         {
-            <details class="cp-region">
-                <summary>@Model.ProductsWithoutStock.Count products have no stock lines yet</summary>
-                <ul>
-                    @foreach (var p in Model.ProductsWithoutStock) { <li class="stock-nostock"><span>@p.Name</span> <a asp-action="Edit" asp-route-productId="@p.Id" class="cp-button compact gray">Add stock</a></li> }
-                </ul>
-            </details>
+            <dialog id="nostock-dialog" class="app-dialog">
+                <div class="dlg-head">
+                    <h3>@Model.ProductsWithoutStock.Count products have no stock lines yet</h3>
+                    <button type="button" class="cp-button compact gray" data-close-dialog>Close</button>
+                </div>
+                <div class="dlg-body">
+                    @foreach (var p in Model.ProductsWithoutStock) { <div class="stock-nostock"><span>@p.Name</span> <a asp-action="Edit" asp-route-productId="@p.Id" class="cp-button compact gray">Add stock</a></div> }
+                </div>
+            </dialog>
         }
     </div>
 </div>

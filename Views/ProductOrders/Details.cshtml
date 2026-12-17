@@ -117,14 +117,15 @@
                     }
                     else if (canProcess)
                     {
-                        <details style="margin-top:.75rem">
-                            <summary>Schedule a FedEx pickup</summary>
-                            <form asp-action="SchedulePickup" asp-route-id="@o.ProductOrderId" method="post" class="hstack gap-md pickup-fields" style="align-items:end;flex-wrap:wrap;margin-top:.5rem">
+                        <div style="margin-top:.75rem"><button type="button" class="cp-button gray" data-open-dialog="#pickup-dialog">Schedule a FedEx pickup</button></div>
+                        <dialog id="pickup-dialog" class="app-dialog">
+                            <div class="dlg-head"><h3>Schedule a FedEx pickup</h3><button type="button" class="cp-button compact gray" data-close-dialog>Close</button></div>
+                            <form asp-action="SchedulePickup" asp-route-id="@o.ProductOrderId" method="post" class="pickup-fields">
                                 @Html.AntiForgeryToken()
-                                <partial name="_PickupFields" model="(string)ViewBag.DefaultReady + '|' + (string)ViewBag.DefaultClose" />
-                                <button class="cp-button filled blue compact" type="submit">Schedule pickup</button>
+                                <div class="dlg-body" style="grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));align-items:end"><partial name="_PickupFields" model="(string)ViewBag.DefaultReady + '|' + (string)ViewBag.DefaultClose" />
+                                </div><div class="dlg-foot"><button type="button" class="cp-button gray" data-close-dialog>Cancel</button><button class="cp-button filled blue" type="submit">Schedule pickup</button></div>
                             </form>
-                        </details>
+                        </dialog>
                     }
                 }
                 else if (!canProcess)
@@ -196,11 +197,12 @@
             </dl>
             @if ((canApprove || canProcess) && status != OrderStatus.Rejected && status != OrderStatus.Cancelled)
             {
-                <details>
-                    <summary>Edit address</summary>
-                    <form asp-action="EditAddress" asp-route-id="@o.ProductOrderId" method="post" class="vstack gap-md" style="max-width:34rem;margin-top:.5rem">
+                <button type="button" class="cp-button gray" data-open-dialog="#address-dialog">Edit address</button>
+                <dialog id="address-dialog" class="app-dialog">
+                    <div class="dlg-head"><h3>Edit shipping address</h3><button type="button" class="cp-button compact gray" data-close-dialog>Close</button></div>
+                    <form asp-action="EditAddress" asp-route-id="@o.ProductOrderId" method="post" class="vstack gap-md">
                         @Html.AntiForgeryToken()
-                        <input class="cp-field" name="address" value="@o.Address" placeholder="Street address (include apt / suite)" required />
+                        <div class="dlg-body"><input class="cp-field" name="address" value="@o.Address" placeholder="Street address (include apt / suite)" required />
                         <div class="hstack gap-md">
                             <input class="cp-field" name="city" value="@o.City" placeholder="City" required />
                             <input class="cp-field" name="state" value="@o.State?.Trim()" placeholder="ST" maxlength="2" style="width:4.5rem" required />
@@ -208,9 +210,9 @@
                         </div>
                         <input class="cp-field" name="phone" value="@GeneralExtensions.FormatPhone(o.PhoneNumber)" placeholder="Phone" />
                         @if (o.VendorSentDate != null) { <small>The JNI email has already gone out with the current address; resend it after saving.</small> }
-                        <div><button class="cp-button compact filled blue" type="submit">Save address</button></div>
+                        </div><div class="dlg-foot"><button type="button" class="cp-button gray" data-close-dialog>Cancel</button><button class="cp-button filled blue" type="submit">Save address</button></div>
                     </form>
-                </details>
+                </dialog>
             }
         </div>
 
