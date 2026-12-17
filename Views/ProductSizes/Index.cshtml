@@ -8,7 +8,6 @@
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
             <div class="hstack gap">
-                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
                 <a asp-action="Create" class="cp-button filled">New product size</a>
             </div>
         </header>
@@ -25,7 +24,7 @@
                     <tr>
                         <td>@product.Name</td>
                         <td>
-                            <a asp-action="Edit" asp-route-id="@product.Id" class="link">Edit</a>
+                            <a asp-action="Edit" asp-route-id="@product.Id" class="cp-button compact gray">Edit</a>
                         </td>
                     </tr>
                 }

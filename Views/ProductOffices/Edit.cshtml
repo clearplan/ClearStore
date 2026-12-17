@@ -7,19 +7,37 @@
     <div class="cp-view-content">
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
-            <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
             <a asp-controller="ProductOffices" asp-action="Index" class="cp-button gray">Product offices</a>
         </header>
         <section class="cp-section">
             <form asp-action="Edit" asp-antiforgery="true">
                 <input type="hidden" asp-for="Id" />
-                <input type="hidden" asp-for="CanShip" />
                 <div class="cp-field-row">
                     <div class="cp-field-group">
                         <label asp-for="Location" class="cp-field-label"></label>
                         <input asp-for="Location" class="cp-field" />
                         <span asp-validation-for="Location"></span>
                     </div>
+                </div>
+                <div class="cp-field-row">
+                    <label class="cp-check"><input type="checkbox" asp-for="IsVendor" /> <span>This is a vendor (e.g. JNI) that ships items directly &ndash; quantities are not tracked</span></label>
+                </div>
+                <div class="cp-field-row">
+                    <div class="cp-field-group">
+                        <label asp-for="VendorEmail" class="cp-field-label">Vendor order email(s)</label>
+                        <input asp-for="VendorEmail" class="cp-field" placeholder="orders@vendor.com; backup@vendor.com" />
+                        <small>When an order is approved, only this vendor's items are emailed here. Separate several addresses with ; or ,</small>
+                        <span asp-validation-for="VendorEmail" class="text-danger"></span>
+                    </div>
+                </div>
+                <div class="cp-field-row">
+                    <div class="cp-field-group"><label asp-for="Address" class="cp-field-label"></label><input asp-for="Address" class="cp-field" /></div>
+                </div>
+                <div class="cp-field-row">
+                    <div class="cp-field-group"><label asp-for="City" class="cp-field-label"></label><input asp-for="City" class="cp-field" /></div>
+                    <div class="cp-field-group"><label asp-for="State" class="cp-field-label"></label><input asp-for="State" class="cp-field" /></div>
+                    <div class="cp-field-group"><label asp-for="ZipCode" class="cp-field-label">Zip</label><input asp-for="ZipCode" class="cp-field" /></div>
+                    <div class="cp-field-group"><label asp-for="Phone" class="cp-field-label"></label><input asp-for="Phone" class="cp-field" /></div>
                 </div>
                 <div class="cp-field-actions">
                     <button type="submit" role="button" class="cp-button filled">Update</button>

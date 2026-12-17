@@ -29,6 +29,14 @@ namespace ClearStore.Models
 
         public int? ProductInventoryId { get; set; }
 
+        /// <summary>True once stock for this line was taken out of inventory at order submit (so it can be restored on reject/cancel).</summary>
+        public bool StockDeducted { get; set; }
+
+        /// <summary>Vendor (JNI) invoice number this line was billed on; <see cref="VendorInvoices.Legacy"/> = intentionally excluded.</summary>
+        [StringLength(60)] public string? VendorInvoice { get; set; }
+        [StringLength(256)] public string? VendorInvoicedBy { get; set; }
+        public DateTime? VendorInvoicedDate { get; set; }
+
 
         [ForeignKey(nameof(ProductId))]
         public virtual Product? Product { get; set; }
@@ -54,5 +62,13 @@ namespace ClearStore.Models
         [NotMapped]
         public bool? SelectedSize { get; set; }
 
+    }
+}
+
+namespace ClearStore.Models
+{
+    public static class VendorInvoices
+    {
+        public const string Legacy = "LEGACY";
     }
 }

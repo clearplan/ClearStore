@@ -1,150 +1,149 @@
-﻿using ClearStore.Data;
-using ClearStore.Models;
-using ClearStore.Models.Dto;
-using ClearStore.ViewModels;
+using ClearStore.Data;
+using ClearStore.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Cryptography.Xml;
 using System.Text;
+using System.Text.Json;
 
 namespace ClearStore.Controllers
 {
-    [Authorize(Policy = "storeadmins")]
+    /// <summary>Stock screens: a fast count sheet for every variant, and a size x colour grid per product.</summary>
+    [Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     public class ProductInventoryController : Controller
     {
+        private static readonly JsonSerializerOptions CamelCase = new(JsonSerializerDefaults.Web);
         private readonly StoreContext _context;
+        private readonly SettingsService _settings;
 
-        public ProductInventoryController(StoreContext context)
+        public ProductInventoryController(StoreContext context, SettingsService settings)
         {
             _context = context;
+            _settings = settings;
         }
 
+        public record StockLine(int Id, int ProductId, string Product, bool ProductShown, string? Size, string? Color, int OfficeId, string Office, bool Vendor,
+            int? Quantity, int? Threshold, bool Discontinued, bool Available, string Status, string StatusLabel, string Search);
+
+        public class CountSheetModel
+        {
+            public List<StockLine> Lines { get; set; } = new();
+            public List<(int Id, string Name, bool Vendor)> Offices { get; set; } = new();
+            public List<(int Id, string Name)> ProductsWithoutStock { get; set; } = new();
+            public int DefaultThreshold { get; set; }
+        }
+
+        public class MatrixModel
+        {
+            public int ProductId { get; set; }
+            public string ProductName { get; set; } = "";
+            public bool ProductShown { get; set; }
+            public int? ImageId { get; set; }
+            public string DataJson { get; set; } = "{}";
+        }
+
+        /// <summary>Count sheet: one line per variant, grouped by product, edit-in-place.</summary>
         public async Task<IActionResult> Index()
         {
-            var productInventory = _context.Products
-                .AsNoTracking()
-                .GroupJoin(_context.ProductInventory, p => p.Id, pi => pi.ProductId, (p, pi) => new { p, pi })
-                .Select(s => new ProductInventoryDto
+            var defaultThreshold = await _settings.GetIntAsync(SettingsService.Keys.LowStockThreshold);
+
+            var raw = await _context.ProductInventory.AsNoTracking()
+                .Select(r => new
                 {
-                    Product = s.p,
-                    ProductInventory = s.pi.ToList(),
-                    ProductImageDto = _context.ProductImages
-                        .Where(d => d.ProductId == s.p.Id)
-                        .Select(x => new ProductImageDto
-                        {
-                            Id = x.Id,
-                            ImageName = x.ImageName!
-                        })
-                        .FirstOrDefault()
+                    r.Id, r.ProductId, r.Quantity, r.Threshold, r.IsDiscontinued, r.IsAvailable,
+                    Product = r.Product!.Name, Shown = r.Product.IsVisible, ProductThreshold = r.Product.LowStockThreshold,
+                    Size = r.ProductSize != null ? r.ProductSize.Name : null,
+                    Color = r.ProductColor != null ? r.ProductColor.Name : null,
+                    OfficeId = r.ProductOfficeId ?? 0,
+                    Office = r.ProductOffice != null ? r.ProductOffice.Location : "",
+                    Vendor = r.ProductOffice != null && r.ProductOffice.IsVendor,
+                    Gender = r.Product.ProductGender != null ? r.Product.ProductGender.Name : null
                 })
-                .OrderByDescending(x => x.Product.Id)
-                .ToList();
+                .ToListAsync();
 
-            var genders = await _context.ProductGenders.ToListAsync();
-            var sizes = await _context.ProductSizes.ToListAsync();
-            var colors = await _context.ProductColors.ToListAsync();
-            var offices = await _context.ProductOffices.ToListAsync();
+            var lines = raw.OrderBy(r => r.Product).ThenBy(r => r.Size).ThenBy(r => r.Color).ThenBy(r => r.OfficeId)
+                .Select(r =>
+                {
+                    var row = new Models.ProductInventory { Quantity = r.Quantity, Threshold = r.Threshold, IsDiscontinued = r.IsDiscontinued, IsAvailable = r.IsAvailable };
+                    var (code, label) = StockService.StatusOf(row, r.Vendor, r.ProductThreshold, defaultThreshold);
+                    return new StockLine(r.Id, r.ProductId ?? 0, r.Product ?? "?", r.Shown, r.Size?.Trim(), r.Color?.Trim(), r.OfficeId, r.Office?.Trim() ?? "", r.Vendor,
+                        r.Quantity, r.Threshold, r.IsDiscontinued, r.IsAvailable, code, label,
+                        string.Join(' ', new[] { r.Product, r.Size?.Trim(), r.Color?.Trim(), r.Office?.Trim(), r.Gender?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x))));
+                }).ToList();
 
-            var model = new ProductInventoryModel
+            var withStock = lines.Select(l => l.ProductId).ToHashSet();
+            var model = new CountSheetModel
             {
-                ProductInventoryDto = productInventory,
-                ProductSizes = sizes,
-                ProductColors = colors,
-                ProductGenders = genders,
-                ProductOffices = offices
+                Lines = lines,
+                DefaultThreshold = defaultThreshold,
+                Offices = (await _context.ProductOffices.AsNoTracking().OrderBy(o => o.Id).ToListAsync()).Select(o => (o.Id, o.Location?.Trim() ?? "", o.IsVendor)).ToList(),
+                ProductsWithoutStock = (await _context.Products.AsNoTracking().OrderBy(p => p.Name).Select(p => new { p.Id, p.Name }).ToListAsync())
+                    .Where(p => !withStock.Contains(p.Id)).Select(p => (p.Id, p.Name ?? "")).ToList()
             };
-
             return View(model);
         }
 
-
+        /// <summary>Per-product grid: sizes down, colours across, one grid per office.</summary>
         public async Task<IActionResult> Edit(int productId)
         {
-            var model = await GetProductInventoryModelAsync(productId);
+            var product = await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == productId);
+            if (product == null) return RedirectToAction(nameof(Index));
 
-            return View(model);
-        }
+            var defaultThreshold = await _settings.GetIntAsync(SettingsService.Keys.LowStockThreshold);
+            var offices = await _context.ProductOffices.AsNoTracking().OrderBy(o => o.Id).ToListAsync();
+            var rows = await _context.ProductInventory.AsNoTracking().Where(r => r.ProductId == productId).ToListAsync();
+            var vendorOffices = offices.Where(o => o.IsVendor).Select(o => o.Id).ToHashSet();
 
-
-        private async Task<ProductInventoryCrudModel> GetProductInventoryModelAsync(int productId)
-        {
-            var productInventory = await _context.Products
-                .Where(d => d.Id == productId)
-                .AsNoTracking()
-                .GroupJoin(
-                    _context.ProductInventory,
-                    p => p.Id,
-                    pi => pi.ProductId,
-                    (p, pi) => new { p, pi }
-                )
-                .Select(s => new ProductInventoryDto
-                {
-                    Product = s.p,
-                    ProductInventory = s.pi.ToList(),
-                    ProductImageDto = _context.ProductImages
-                        .Where(d => d.ProductId == s.p.Id)
-                        .Select(x => new ProductImageDto
-                        {
-                            Id = x.Id,
-                            ImageName = x.ImageName!
-                        })
-                        .FirstOrDefault()
-                })
-                .FirstOrDefaultAsync();
-
-            var genders = await _context.ProductGenders.AsNoTracking().ToListAsync();
-            var sizes = await _context.ProductSizes.AsNoTracking().ToListAsync();
-            var colors = await _context.ProductColors.AsNoTracking().ToListAsync();
-            var offices = await _context.ProductOffices.AsNoTracking().ToListAsync();
-
-            return new ProductInventoryCrudModel
+            var data = new
             {
-                ProductInventoryDto = productInventory,
-                ProductSizes = sizes,
-                ProductColors = colors,
-                ProductGenders = genders,
-                ProductOffices = offices
+                productId,
+                isApparel = product.IsApparel,
+                defaultThreshold,
+                productThreshold = product.LowStockThreshold,
+                offices = offices.Select(o => new { id = o.Id, name = o.Location?.Trim(), vendor = o.IsVendor }),
+                sizes = (await _context.ProductSizes.AsNoTracking().OrderBy(s => s.Id).ToListAsync()).Select(s => new { id = s.Id, name = s.Name?.Trim() }),
+                colors = (await _context.ProductColors.AsNoTracking().OrderBy(c => c.Name).ToListAsync()).Select(c => new { id = c.Id, name = c.Name?.Trim() }),
+                rows = rows.Select(r =>
+                {
+                    var (code, label) = StockService.StatusOf(r, vendorOffices.Contains(r.ProductOfficeId ?? 0), product.LowStockThreshold, defaultThreshold);
+                    return new { id = r.Id, sizeId = r.ProductSizeId, colorId = r.ProductColorId, officeId = r.ProductOfficeId, quantity = r.Quantity, threshold = r.Threshold, discontinued = r.IsDiscontinued, available = r.IsAvailable, status = code, label };
+                })
             };
+
+            var image = await _context.ProductImages.AsNoTracking().Where(i => i.ProductId == productId).Select(i => (int?)i.Id).FirstOrDefaultAsync();
+            return View(new MatrixModel
+            {
+                ProductId = productId, ProductName = product.Name ?? "", ProductShown = product.IsVisible, ImageId = image,
+                DataJson = JsonSerializer.Serialize(data, CamelCase)
+            });
         }
 
-
+        private static string Csv(object? v)
+        {
+            var s = v?.ToString() ?? "";
+            return s.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+        }
 
         [HttpGet]
         public async Task<IActionResult> Export()
         {
-            var query = await _context.Products
-                .Include(d => d.ProductInventory)
-                    .ThenInclude(d => d.ProductSize)
-                .Include(d => d.ProductInventory)
-                    .ThenInclude(d => d.ProductColor)
-                .Include(d => d.ProductInventory)
-                    .ThenInclude(d => d.ProductOffice)
-                .ToListAsync();
+            var defaultThreshold = await _settings.GetIntAsync(SettingsService.Keys.LowStockThreshold);
+            var rows = await _context.ProductInventory.AsNoTracking()
+                .Select(r => new
+                {
+                    r.Id, Product = r.Product!.Name, Size = r.ProductSize != null ? r.ProductSize.Name : null, Color = r.ProductColor != null ? r.ProductColor.Name : null,
+                    Office = r.ProductOffice != null ? r.ProductOffice.Location : null, Vendor = r.ProductOffice != null && r.ProductOffice.IsVendor,
+                    r.Quantity, r.Threshold, r.IsDiscontinued, r.IsAvailable, ProductThreshold = r.Product.LowStockThreshold, Shown = r.Product.IsVisible
+                }).ToListAsync();
 
-            var inventory = query.SelectMany(d => d.ProductInventory).ToList();
-
-            var sb = new StringBuilder();
-
-            sb.AppendLine("Id,Product,Size,Color,Office,Quantity,IsVisible");
-
-            foreach(var item in inventory)
+            var sb = new StringBuilder("Id,Product,Size,Color,Office,Quantity,Status,Low-stock threshold,Shown in store\r\n");
+            foreach (var r in rows.OrderBy(r => r.Product).ThenBy(r => r.Size).ThenBy(r => r.Color))
             {
-                var product = item.Product != null ? item.Product.Name : "N/A";
-                var size = item.ProductSizeId != null && item.ProductSize != null ? item.ProductSize.Name : "N/A";
-                var color = item.ProductColorId != null && item.ProductColor != null ? item.ProductColor.Name : "N/A";
-                var office = item.ProductOfficeId != null && item.ProductOffice != null ? item.ProductOffice.Location : "N/A";
-                var visibility = item.IsVisible == true ? "Visible" : "Hidden";
-
-                string row = $"{item.Id},{product},{size},{color},{office},{item.Quantity},{visibility}";
-                
-                sb.AppendLine(row);
+                var (_, label) = StockService.StatusOf(new Models.ProductInventory { Quantity = r.Quantity, Threshold = r.Threshold, IsDiscontinued = r.IsDiscontinued, IsAvailable = r.IsAvailable }, r.Vendor, r.ProductThreshold, defaultThreshold);
+                sb.Append(string.Join(',', new[] { Csv(r.Id), Csv(r.Product), Csv(r.Size?.Trim()), Csv(r.Color?.Trim()), Csv(r.Office?.Trim()),
+                    Csv(r.Vendor ? "vendor" : r.Quantity), Csv(label), Csv(r.Threshold ?? r.ProductThreshold ?? defaultThreshold), Csv(r.Shown ? "Yes" : "No") })).Append("\r\n");
             }
-
-            var bytes = Encoding.UTF8.GetBytes(sb.ToString());
-
-            return File(bytes, "text/csv", "store-inventory.csv");
+            return File(Encoding.UTF8.GetBytes(sb.ToString()), "text/csv", "store-inventory.csv");
         }
-
     }
 }

@@ -1,0 +1,63 @@
+﻿@model List<ClearStore.Controllers.ReportPreview>
+@{
+    ViewData["Title"] = "Reports";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+}
+
+<div class="cp-view-container view-xl">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+        </header>
+        <p>A quick look at each report &ndash; open one for the full detail, filters and an Excel-friendly .csv export.</p>
+
+        <div class="report-grid">
+            @foreach (var p in Model)
+            {
+                <a href="/reports/@p.Info.Key" class="report-tile">
+                    <div class="rt-head">
+                        <h4>@p.Info.Title</h4>
+                        <span class="rt-open" aria-hidden="true">Open &rarr;</span>
+                    </div>
+                    <div class="rt-headline">@p.Headline</div>
+                    <div class="rt-sub">@p.Sub</div>
+
+                    <div class="rt-chart">
+                        @if (p.Kind == "bars" && p.Bars.Count > 0)
+                        {
+                            var max = Math.Max(1, p.Bars.Max(b => b.Value));
+                            <div class="rt-bars" role="img" aria-label="@p.Info.Title: @string.Join(", ", p.Bars.Select(b => b.Label + " " + b.Text))">
+                                @foreach (var b in p.Bars)
+                                {
+                                    <div class="rt-bar">
+                                        <span class="rt-bar-label" title="@b.Label">@b.Label</span>
+                                        <span class="rt-bar-track"><span class="rt-bar-fill" style="width:@((b.Value / max * 100).ToString("0.#", inv))%"></span></span>
+                                        <span class="rt-bar-value">@b.Text</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else if (p.Kind == "spark" && p.Series.Count > 1)
+                        {
+                            const double W = 220, H = 70, padX = 8, padTop = 8, padBottom = 6;
+                            var max = Math.Max(1, p.Series.Max(s => s.Value));
+                            var pts = p.Series.Select((s, i) => (X: padX + i * (W - 2 * padX) / (p.Series.Count - 1), Y: padTop + (H - padTop - padBottom) * (1 - s.Value / max))).ToList();
+                            var line = string.Join(" ", pts.Select(q => q.X.ToString("0.#", inv) + "," + q.Y.ToString("0.#", inv)));
+                            var area = $"{pts[0].X.ToString("0.#", inv)},{(H - padBottom).ToString("0.#", inv)} {line} {pts[^1].X.ToString("0.#", inv)},{(H - padBottom).ToString("0.#", inv)}";
+                            <svg class="rt-spark" viewBox="0 0 @W @H" preserveAspectRatio="none" role="img" aria-label="Orders per year: @string.Join(", ", p.Series.Select(s => s.Label + " " + s.Value))">
+                                <polygon points="@area" class="rt-spark-area" />
+                                <polyline points="@line" class="rt-spark-line" fill="none" vector-effect="non-scaling-stroke" />
+                            </svg>
+                            <div class="rt-spark-axis"><span>@p.Series[0].Label</span><span>@p.Series[^1].Label</span></div>
+                        }
+                        else
+                        {
+                            <div class="rt-empty">Nothing to chart yet</div>
+                        }
+                    </div>
+                    <p class="rt-desc">@p.Info.Description</p>
+                </a>
+            }
+        </div>
+    </div>
+</div>

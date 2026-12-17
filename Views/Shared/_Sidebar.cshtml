@@ -1,4 +1,6 @@
-﻿<ul class="cp-link-list">
+﻿@inject ClearStore.Data.StoreContext Db
+@using Microsoft.EntityFrameworkCore
+<ul class="cp-link-list">
     <li class="list-label">
         <a asp-controller="Home" asp-action="Index" class="link">Home</a>
     </li>
@@ -8,33 +10,71 @@
     <li>
         <a asp-controller="Home" asp-action="Index" asp-route-isApparel="false" class="link">Non-apparel</a>
     </li>
-    @if ((await AuthorizationService.AuthorizeAsync(User, "storeadmins")).Succeeded)
+    @{
+        var canEnter = (await AuthorizationService.AuthorizeAsync(User, "storeadmins")).Succeeded;
+        async Task<bool> Can(string policy) => (await AuthorizationService.AuthorizeAsync(User, policy)).Succeeded;
+        var canCatalog = canEnter && await Can("cap:ManageCatalog");
+        var canOrders = canEnter && await Can("orders");
+        var canAdmins = canEnter && await Can("cap:ManageAdmins");
+        var canInvoices = canEnter && await Can("cap:ReconcileInvoices");
+        var canReports = canEnter && await Can("cap:ViewReports");
+        var canSettings = canEnter && await Can("cap:ManageSettings");
+        var current = (ViewContext.RouteData.Values["controller"] as string) ?? "";
+        var waiting = canOrders ? await Db.ProductOrders.CountAsync(o => o.StatusId == ClearStore.Models.OrderStatus.Submitted) : 0;
+    }
+    @if (canCatalog || canOrders || canInvoices || canReports || canAdmins || canSettings)
     {
         <li>
             <hr />
         </li>
         <li class="list-label">Admin</li>
-        <li>
-            <a asp-controller="Products" asp-action="Index" class="link">Products</a>
-        </li>
-        <li>
-            <a asp-controller="ProductColors" asp-action="Index" class="link">Product colors</a>
-        </li>
-        <li>
-            <a asp-controller="ProductGenders" asp-action="Index" class="link">Product genders</a>
-        </li>
-        <li>
-            <a asp-controller="ProductInventory" asp-action="Index" class="link">Product inventory</a>
-        </li>
-        <li>
-            <a asp-controller="ProductOffices" asp-action="Index" class="link">Office locations</a>
-        </li>
-        <li>
-            <a asp-controller="ProductSizes" asp-action="Index" class="link">Product sizes</a>
-        </li>
-        <li>
-            <a asp-controller="ProductOrders" asp-action="Index" class="link">Orders</a>
-        </li>
+        @if (canOrders)
+        {
+            <li><a asp-controller="ProductOrders" asp-action="Index" class="link">Orders@(waiting > 0 ? $" ({waiting})" : "")</a></li>
+        }
+        @if (canInvoices)
+        {
+            <li><a asp-controller="VendorItems" asp-action="Index" class="link">JNI invoices</a></li>
+        }
+        @if (canReports)
+        {
+            <li><a asp-controller="Reports" asp-action="Index" class="link">Reports</a></li>
+        }
+        @if (canCatalog)
+        {
+            var inCatalog = new[] { "Products", "ProductInventory", "ProductColors", "ProductSizes", "ProductGenders" }.Contains(current);
+            <li class="nav-group">
+                <details open="@(inCatalog ? "open" : null)">
+                    <summary>Catalog</summary>
+                    <ul>
+                        <li><a asp-controller="Products" asp-action="Index" class="link">Products</a></li>
+                        <li><a asp-controller="ProductInventory" asp-action="Index" class="link">Stock count</a></li>
+                        <li><a asp-controller="ProductColors" asp-action="Index" class="link">Colors</a></li>
+                        <li><a asp-controller="ProductSizes" asp-action="Index" class="link">Sizes</a></li>
+                        <li><a asp-controller="ProductGenders" asp-action="Index" class="link">Genders</a></li>
+                    </ul>
+                </details>
+            </li>
+        }
+        @if (canCatalog || canAdmins || canSettings)
+        {
+            var inSetup = new[] { "ProductOffices", "StoreAdmins", "Notifications", "FedExSettings", "StoreSettings" }.Contains(current);
+            <li class="nav-group">
+                <details open="@(inSetup ? "open" : null)">
+                    <summary>Setup</summary>
+                    <ul>
+                        @if (canCatalog) { <li><a asp-controller="ProductOffices" asp-action="Index" class="link">Offices &amp; JNI</a></li> }
+                        @if (canAdmins) { <li><a asp-controller="StoreAdmins" asp-action="Index" class="link">Users &amp; access</a></li> }
+                        @if (canSettings)
+                        {
+                            <li><a asp-controller="Notifications" asp-action="Index" class="link">Notifications</a></li>
+                            <li><a asp-controller="FedExSettings" asp-action="Index" class="link">FedEx</a></li>
+                            <li><a asp-controller="StoreSettings" asp-action="Index" class="link">Settings</a></li>
+                        }
+                    </ul>
+                </details>
+            </li>
+        }
     }
     @*@foreach (var claim in User.Claims)
     {

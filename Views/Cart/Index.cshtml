@@ -7,10 +7,7 @@
     <div class="cp-view-content">
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
-            <div class="hstack gap">
-                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
-            </div>
-        </header>
+            </header>
         <div class="cp-region">
             @if (Model.Any())
             {
@@ -42,8 +39,16 @@
                                             <dt>Gender</dt>
                                             <dd>@(item.GenderName ?? "N/A")</dd>
                                             <dt>Quantity</dt>
-                                            <dd>@item.Quantity</dd>
+                                            <dd>
+                                                <input type="number" class="cp-field" style="width:6rem" min="1" max="@item.MaxAvailable"
+                                                       value="@item.Quantity" data-qty="@item.ProductItemId" data-max="@item.MaxAvailable" />
+                                            </dd>
                                         </dl>
+                                        @if (item.MaxAvailable.HasValue && item.Quantity > item.MaxAvailable)
+                                        {
+                                            <p class="text-danger fs-14"><b>@(item.MaxAvailable > 0 ? $"Only {item.MaxAvailable} left." : "Out of stock.")</b> Update or remove this item before checking out.</p>
+                                        }
+                                        <p class="text-danger fs-14" data-qty-error="@item.ProductItemId" hidden></p>
                                     </div>
                                     <div>
                                         <button class="cp-button warning filled compact" data-delete="@item.ProductItemId">Delete</button>
@@ -53,6 +58,7 @@
                         </div>
                     }
                 </div>
+                <p class="fs-14">Items are not reserved until you place your order.</p>
                 <div class="cp-field-actions">
                     <a asp-controller="ProductOrders" asp-action="Create" asp-route-cartId="@ViewBag.CartId" class="cp-button filled blue">Proceed to checkout</a>
                 </div>

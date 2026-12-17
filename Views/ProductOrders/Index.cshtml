@@ -1,21 +1,41 @@
-﻿@model IEnumerable<ClearStore.Models.ProductOrder>
+﻿@using ClearStore.Models
+@model IEnumerable<ClearStore.Models.ProductOrder>
 @{
     ViewData["Title"] = "Product Orders";
+    var counts = (Dictionary<int, int>)ViewBag.Counts;
+    int? current = ViewBag.Status as int?;
+    int Count(int id) => counts.TryGetValue(id, out var n) ? n : 0;
 }
 
 <div class="cp-view-container view-xl">
     <div class="cp-view-content">
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
-            <div class="hstack gap">
-                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
-            </div>
-        </header>
+            </header>
+        @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
+        @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
+
+        <form method="get" class="stock-toolbar">
+            <input name="q" value="@ViewBag.Query" class="cp-field" placeholder="Search order #, name, email, address, phone or product&hellip;" autocomplete="off" />
+            @if (current != null) { <input type="hidden" name="status" value="@current" /> }
+            <button class="cp-button compact filled blue" type="submit">Search</button>
+            @if (!string.IsNullOrEmpty((string?)ViewBag.Query)) { <a asp-action="Index" asp-route-status="@current" class="cp-button compact gray">Clear</a> }
+        </form>
+        <div class="hstack gap-md" style="flex-wrap:wrap;margin:.25rem 0 1rem">
+            <a asp-action="Index" asp-route-q="@ViewBag.Query" class="cp-button compact @(current == null ? "filled blue" : "gray")">All (@counts.Values.Sum())</a>
+            @foreach (var s in OrderStatus.All)
+            {
+                <a asp-action="Index" asp-route-status="@s.Id" asp-route-q="@ViewBag.Query" class="cp-button compact @(current == s.Id ? "filled blue" : "gray")">@s.Name (@Count(s.Id))</a>
+            }
+        </div>
+        @if (!string.IsNullOrEmpty((string?)ViewBag.Query)) { <p class="fs-14">@ViewBag.Total matching order(s)</p> }
+
         <section class="cp-section">
             <table class="cp-table compact contrast">
                 <thead>
                     <tr>
-                        <th>Order Id</th>
+                        <th>Order</th>
+                        <th>Status</th>
                         <th>Name</th>
                         <th>Address</th>
                         <th>City</th>
@@ -25,14 +45,14 @@
                         <th>Created</th>
                     </tr>
                 </thead>
+                <tbody>
                 @foreach (var order in Model)
                 {
-                    var phoneNumber = order.PhoneNumber.HasValue ? String.Format("{0:(###) ###-####}", order.PhoneNumber.Value) : "N/A";
+                    var phoneNumber = ClearStore.Extensions.GeneralExtensions.FormatPhone(order.PhoneNumber) ?? "N/A";
                     <tr>
-                        <td>@order.ProductOrderId</td>
-                        <td>
-                            <a asp-action="Details" asp-route-id="@order.ProductOrderId" class="link">@order.Recipient</a>
-                        </td>
+                        <td><a asp-action="Details" asp-route-id="@order.ProductOrderId" class="cp-button compact gray">#@order.ProductOrderId</a></td>
+                        <td>@OrderStatus.Name(order.StatusId)</td>
+                        <td>@order.Recipient</td>
                         <td>@order.Address</td>
                         <td>@order.City</td>
                         <td>@order.State</td>
@@ -41,7 +61,17 @@
                         <td>@order.CreatedDate</td>
                     </tr>
                 }
+                </tbody>
             </table>
+            @if (Model.Count() == 0) { <p>No orders match.</p> }
+            @if ((int)ViewBag.Pages > 1)
+            {
+                <div class="hstack gap-md" style="margin-top:1rem;align-items:center">
+                    @if ((int)ViewBag.Page > 1) { <a asp-action="Index" asp-route-status="@current" asp-route-q="@ViewBag.Query" asp-route-page="@((int)ViewBag.Page - 1)" class="cp-button compact gray">Previous</a> }
+                    <span>Page @ViewBag.Page of @ViewBag.Pages (@ViewBag.Total orders)</span>
+                    @if ((int)ViewBag.Page < (int)ViewBag.Pages) { <a asp-action="Index" asp-route-status="@current" asp-route-q="@ViewBag.Query" asp-route-page="@((int)ViewBag.Page + 1)" class="cp-button compact gray">Next</a> }
+                </div>
+            }
         </section>
     </div>
 </div>

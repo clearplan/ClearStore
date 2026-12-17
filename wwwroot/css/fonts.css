@@ -1,0 +1,30 @@
+/* Self-hosted fonts. font-display:block + preload (see _Layout) removes the flash of a different
+   font on navigation: text stays invisible for a few ms instead of painting in the browser default. */
+@font-face {
+    font-family: 'IBM Plex Sans';
+    font-style: normal;
+    font-weight: 100 700;
+    font-display: block;
+    src: url('/fonts/IBMPlexSans-Variable.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'IBM Plex Mono';
+    font-style: normal;
+    font-weight: 400;
+    font-display: block;
+    src: url('/fonts/IBMPlexMono-Regular.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'IBM Plex Mono';
+    font-style: normal;
+    font-weight: 500;
+    font-display: block;
+    src: url('/fonts/IBMPlexMono-Medium.woff2') format('woff2');
+}
+@font-face {
+    font-family: 'IBM Plex Mono';
+    font-style: normal;
+    font-weight: 600;
+    font-display: block;
+    src: url('/fonts/IBMPlexMono-SemiBold.woff2') format('woff2');
+}

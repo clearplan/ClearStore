@@ -1,0 +1,29 @@
+@model List<ClearStore.Models.AuditLog>
+@{
+    ViewData["Title"] = "Activity Log";
+}
+<div class="cp-view-container view-xl">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+            <div class="hstack gap"><a asp-action="Index" class="cp-button gray">Back to settings</a></div>
+        </header>
+        <section class="cp-region">
+            <p class="fs-14">The 200 most recent administrative changes.</p>
+            <table class="cp-table compact">
+                <thead><tr><th>When (UTC)</th><th>Who</th><th>What</th><th>Detail</th></tr></thead>
+                <tbody>
+                    @foreach (var a in Model)
+                    {
+                        <tr>
+                            <td>@a.EventDate.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>@a.User</td>
+                            <td>@a.Entity @a.Action @(a.EntityId != null ? $"({a.EntityId})" : "")</td>
+                            <td>@a.Detail</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    </div>
+</div>

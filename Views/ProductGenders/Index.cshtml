@@ -7,7 +7,6 @@
     <div class="cp-view-content">
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
-            <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
         </header>
         <section class="cp-section">
             <table class="cp-table compact">
@@ -22,7 +21,7 @@
                     <tr>
                         <td>@product.Name</td>
                         <td>
-                            <a asp-action="Edit" asp-route-id="@product.Id" class="link">Edit</a>
+                            <a asp-action="Edit" asp-route-id="@product.Id" class="cp-button compact gray">Edit</a>
                         </td>
                     </tr>
                 }

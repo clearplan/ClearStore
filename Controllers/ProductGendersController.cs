@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ClearStore.Controllers
 {
-    [Authorize(Policy = "storeadmins")]
+    [Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     [Route("product-genders")]
     public class ProductGendersController : Controller
     {

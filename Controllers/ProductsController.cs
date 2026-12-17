@@ -1,6 +1,7 @@
 ﻿using ClearStore.Data;
 using ClearStore.Models;
 using ClearStore.Models.Dto;
+using ClearStore.Services;
 using ClearStore.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,39 +10,69 @@ using System.Threading.Tasks;
 
 namespace ClearStore.Controllers
 {
-    [Authorize(Policy = "storeadmins")]
+    [Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     public class ProductsController : Controller
     {
         private readonly StoreContext _context;
+        private readonly SettingsService _settings;
 
-        public ProductsController(StoreContext context)
+        public ProductsController(StoreContext context, SettingsService settings)
         {
             _context = context;
+            _settings = settings;
+        }
+
+        public class CatalogRow
+        {
+            public required Product Product { get; set; }
+            public int? ImageId { get; set; }
+            public string? Gender { get; set; }
+            public int Variants { get; set; }
+            public int Stock { get; set; }
+            public int VendorLines { get; set; }
+            public int Low { get; set; }
+            public int Out { get; set; }
+            public int Negative { get; set; }
+            public bool Orderable { get; set; }
+            public bool NeedsAttention => Low > 0 || Out > 0 || Negative > 0 || (Product.IsVisible && !Orderable);
+            public string Search => string.Join(' ', new[] { Product.Name, Product.Description, Gender, Product.IsApparel ? "apparel" : "non-apparel" }.Where(x => !string.IsNullOrWhiteSpace(x)));
         }
 
         public async Task<IActionResult> Index()
         {
-            var productQuery = _context.Products
-                .AsNoTracking()
-                .Select(p => new ProductDto
+            var defaultThreshold = await _settings.GetIntAsync(SettingsService.Keys.LowStockThreshold);
+
+            var products = await _context.Products.AsNoTracking()
+                .Select(p => new
                 {
                     Product = p,
-                    ProductImageDto = _context.ProductImages
-                        .Where(img => img.ProductId == p.Id)
-                        .Select(img => new ProductImageDto
-                        {
-                            Id = img.Id,
-                            ImageName = img.ImageName!
-                        })
-                        .FirstOrDefault()
+                    ImageId = _context.ProductImages.Where(i => i.ProductId == p.Id).Select(i => (int?)i.Id).FirstOrDefault(),
+                    Gender = p.ProductGender != null ? p.ProductGender.Name : null
                 })
-                .AsQueryable();
-
-            var products = await productQuery
-                .OrderByDescending(d => d.Product.ModifiedDate)
+                .OrderByDescending(x => x.Product.ModifiedDate)
                 .ToListAsync();
 
-            return View(products);
+            var inv = await _context.ProductInventory.AsNoTracking()
+                .Select(r => new { r.ProductId, r.Quantity, r.Threshold, r.IsDiscontinued, r.IsAvailable, Vendor = r.ProductOffice != null && r.ProductOffice.IsVendor })
+                .ToListAsync();
+            var byProduct = inv.ToLookup(r => r.ProductId);
+
+            var rows = products.Select(x =>
+            {
+                var row = new CatalogRow { Product = x.Product, ImageId = x.ImageId, Gender = x.Gender?.Trim() };
+                foreach (var r in byProduct[x.Product.Id].Where(r => !r.IsDiscontinued))
+                {
+                    row.Variants++;
+                    var (code, _) = StockService.StatusOf(new ProductInventory { Quantity = r.Quantity, Threshold = r.Threshold, IsAvailable = r.IsAvailable }, r.Vendor, x.Product.LowStockThreshold, defaultThreshold);
+                    if (r.Vendor) { row.VendorLines++; if (r.IsAvailable) row.Orderable = true; continue; }
+                    row.Stock += Math.Max(0, r.Quantity ?? 0);
+                    if (code == "low") row.Low++; else if (code == "out") row.Out++; else if (code == "negative") row.Negative++;
+                    if ((r.Quantity ?? 0) > 0) row.Orderable = true;
+                }
+                return row;
+            }).ToList();
+
+            return View(rows);
         }
 
         public IActionResult Create()

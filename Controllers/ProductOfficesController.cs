@@ -6,7 +6,7 @@ using Microsoft.Identity.Web;
 
 namespace ClearStore.Controllers
 {
-    [Authorize(Policy = "storeadmins")]
+    [Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     [Route("product-offices")]
     public class ProductOfficesController : Controller
     {
@@ -59,16 +59,30 @@ namespace ClearStore.Controllers
         [Route("edit/{id}")]
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(int id, ProductOffice productOffice)
+        public async Task<IActionResult> Edit(int id, ProductOffice form)
         {
-            if (ModelState.IsValid)
+            var office = await _context.ProductOffices.FindAsync(id);
+            if (office == null) return NotFound();
+
+            if (form.IsVendor && string.IsNullOrWhiteSpace(form.VendorEmail))
+                ModelState.AddModelError(nameof(form.VendorEmail), "Enter the vendor's order email address (used when an order is approved).");
+
+            if (!ModelState.IsValid)
             {
-                _context.ProductOffices.Update(productOffice);
-                await _context.SaveChangesAsync();
-                return RedirectToAction(nameof(Index));
+                form.Id = id;
+                return View(form);
             }
 
-            return View(productOffice);
+            office.Location = form.Location;
+            office.IsVendor = form.IsVendor;
+            office.VendorEmail = form.IsVendor ? form.VendorEmail?.Trim() : null;
+            office.Address = form.Address?.Trim();
+            office.City = form.City?.Trim();
+            office.State = form.State?.Trim();
+            office.ZipCode = form.ZipCode?.Trim();
+            office.Phone = form.Phone?.Trim();
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
         }
     }
 }

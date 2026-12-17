@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Security;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -13,6 +13,9 @@ using Microsoft.Identity.Web.UI;
 using System.Text.Json.Serialization;
 
 var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder(args);
+
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<ClearStore.Services.StockService>();
 
 var initialScopes = builder.Configuration["MicrosoftGraph:Scopes"]?.Split(' ');
 
@@ -35,16 +38,25 @@ builder.Services
     .AddMicrosoftGraph(builder.Configuration.GetSection("MicrosoftGraph"))
     .AddDistributedTokenCaches();
 
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ClearStore.Security.StoreAccess>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Authorization.IAuthorizationHandler, ClearStore.Security.CapabilityHandler>();
+builder.Services.AddScoped<ClearStore.Services.AuditService>();
+builder.Services.AddScoped<ClearStore.Services.SettingsService>();
+builder.Services.AddScoped<ClearStore.Services.NotificationService>();
+builder.Services.AddScoped<ClearStore.Services.OrderWorkflowService>();
+builder.Services.AddScoped<ClearStore.Services.OrderEmailService>();
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<ClearStore.Services.FedExService>();
+
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("administrators", b => b.RequireAssertion(c =>
         c.User.HasClaim("groups", PermissionGroup.AppAdministrators)
     ));
 
-    options.AddPolicy("storeadmins", b => b.RequireAssertion(c =>
-        c.User.HasClaim("groups", PermissionGroup.AppStoreAdmins) ||
-        c.User.HasClaim("groups", PermissionGroup.AppAdministrators)
-    ));
+    // "storeadmins" (may enter the admin area) + one policy per capability: see Security/StoreAccess.cs
+    ClearStore.Security.Policies.Register(options);
 });
 
 builder.Services.AddDbContext<StoreContext>(options =>

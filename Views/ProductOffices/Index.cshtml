@@ -8,7 +8,6 @@
         <header class="cp-view-header">
             <h1>@ViewData["Title"]</h1>
             <div class="hstack gap">
-                <a asp-controller="Home" asp-action="Index" class="cp-button gray">Back to store</a>
                 <a asp-action="Create" class="cp-button filled">New office</a>
             </div>
         </header>
@@ -21,6 +20,8 @@
                 <thead>
                     <tr>
                         <th>Office</th>
+                        <th>Type</th>
+                        <th>Address / order email</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -28,8 +29,10 @@
                 {
                     <tr>
                         <td>@office.Location</td>
+                        <td>@(office.IsVendor ? "Vendor (ships direct)" : "Stocked")</td>
+                        <td>@string.Join(", ", new[] { office.Address, office.City, office.State, office.ZipCode }.Where(x => !string.IsNullOrWhiteSpace(x)))@if (office.IsVendor) { <div>@(string.IsNullOrWhiteSpace(office.VendorEmail) ? "No order email set" : office.VendorEmail)</div> }</td>
                         <td>
-                            <a asp-action="Edit" asp-route-id="@office.Id" class="link">Edit</a>
+                            <a asp-action="Edit" asp-route-id="@office.Id" class="cp-button compact gray">Edit</a>
                         </td>
                     </tr>
                 }

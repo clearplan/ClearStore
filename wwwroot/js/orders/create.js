@@ -30,7 +30,7 @@ class Order {
         let message = confirm(`Are you sure you want to delete this item?\nThis action cannot be reversed.`);
         if (message == true) {
             this.loader.open();
-            fetch(`/api/apiproducts/cart/delete/${id}`, { method: 'DELETE' })
+            fetch(`/cart/item/${id}`, { method: 'DELETE' })
                 .then(res => res.json())
                 .then(data => {
                     if (data.success) {

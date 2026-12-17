@@ -10,6 +10,7 @@ namespace ClearStore.Controllers.Api
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = ClearStore.Security.Policies.Catalog)]
     public class ApiProductsController : ControllerBase
     {
         private readonly StoreContext _context;
@@ -48,7 +49,7 @@ namespace ClearStore.Controllers.Api
         public async Task<IActionResult> GetInventoryAsync(int productId, [FromQuery] int? colorId, [FromQuery] int? sizeId)
         {
             var query = _context.ProductInventory
-                .Where(pi => pi.ProductId == productId && pi.IsVisible == true);
+                .Where(pi => pi.ProductId == productId && !pi.IsDiscontinued);
 
             if (colorId.HasValue)
             {
@@ -136,72 +137,6 @@ namespace ClearStore.Controllers.Api
             return Ok(new
             {
                 success = true
-            });
-        }
-
-
-        [HttpDelete("cart/delete/{id}")]
-        public async Task<IActionResult> DeleteCartItem(int id)
-        {
-            var cartItem = await _context.ProductItems.FindAsync(id);
-            var cartItems = await _context.ProductItems.Where(d => d.ProductCartId != id).CountAsync();
-
-            if (cartItem == null)
-            {
-                return NotFound();
-            }
-
-            _context.ProductItems.Remove(cartItem);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                totalCartItems = cartItems
-            });
-        }
-
-
-
-        [HttpDelete("orders/delete/{id}")]
-        public async Task<IActionResult> DeleteOrder(int id)
-        {
-            var order = await _context.ProductOrders.FindAsync(id);
-
-            if (order == null)
-            {
-                return NotFound();
-            }
-
-            _context.ProductOrders.Remove(order);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true
-            });
-        }
-
-
-
-        [HttpDelete("order-item/delete/{id}")]
-        public async Task<IActionResult> DeleteOrderItem(int id)
-        {
-            var orderItem = await _context.ProductItems.FindAsync(id);
-            var orderItems = await _context.ProductItems.Where(d => d.ProductItemId != id).CountAsync();
-
-            if (orderItem == null)
-            {
-                return NotFound();
-            }
-
-            _context.ProductItems.Remove(orderItem);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
-            {
-                success = true,
-                totalOrderItems = orderItems
             });
         }
 

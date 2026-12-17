@@ -1,4 +1,5 @@
 ﻿import Loader from '/js/utils/cp/loader.js';
+import { wireSearch } from '/js/utils/fuzzy.js';
 
 class Home {
     constructor() {
@@ -19,6 +20,10 @@ class Home {
             });
         }
 
+        // search (typo tolerant) combined with the gender filter
+        const searchBox = document.querySelector('[data-store-search]');
+        this.search = searchBox ? wireSearch({ input: searchBox, items: this.products, onChange: () => this.filterProducts() }) : null;
+
         // order has been completed
         this.orderComplete = document.querySelector('[data-order-complete]');
 
@@ -33,17 +38,20 @@ class Home {
         const selectedGenderTypes = this.genders
             .filter(d => d.checked)
             .map(d => +d.value);
+        const filterByGender = this.genders.length > 0;
 
+        let shown = 0;
         this.products.forEach(product => {
             const genderType = +product.getAttribute('data-gender-type');
+            const genderOk = !filterByGender || selectedGenderTypes.includes(genderType);
+            const searchOk = !this.search || this.search.matches.has(product);
 
-            if (!selectedGenderTypes.includes(genderType)) {
-                product.style.display = 'none';
-            }
-            else {
-                product.style.display = 'block';
-            }
+            product.style.display = genderOk && searchOk ? 'block' : 'none';
+            if (genderOk && searchOk) shown++;
         });
+
+        const empty = document.querySelector('[data-store-empty]');
+        if (empty) empty.hidden = shown > 0 || this.products.length === 0;
     }
 
     async getData(id) {

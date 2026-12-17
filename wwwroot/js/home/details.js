@@ -78,9 +78,16 @@ class Details {
 
     init() {
         if (!this.colors.length && !this.sizes.length) {
-            this.quantity.disabled = false;
+            const max = parseInt(this.quantity.dataset.maxQuantity || '0', 10);
             this.quantity.value = null;
-            this.quantity.placeholder = 'Enter quantity';
+            if (max > 0) {
+                this.quantity.disabled = false;
+                this.quantity.max = max;
+                this.quantity.placeholder = `Max available: ${max}`;
+            } else {
+                this.quantity.disabled = true;
+                this.quantity.placeholder = 'Out of stock';
+            }
             return;
         }
 
