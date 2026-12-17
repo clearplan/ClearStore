@@ -9,14 +9,16 @@ Branch: `phase-0-foundations` (all phases 0–7). Nothing has been pushed or dep
 
 ## Before deploying
 1. Push the branch / open the PR and review it.
-2. Entra: grant admin consent for `GroupMember.Read.All` **or** route notifications to individual addresses
-   (Admin > Notifications) so the group lookup isn't needed. `User.ReadBasic.All` is needed for the people picker in
-   Users & access (it falls back to typing an address).
+2. Entra: tenant-wide admin consent already exists for `GroupMember.Read.All`, `User.ReadBasic.All` and `Mail.Send`
+   (verified 2026-12-17); nothing to do.
 3. GitHub: secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and an Entra federated credential for
    the repo (`.github/workflows/deploy.yml` is manual / workflow_dispatch only).
 4. Decide about the committed secrets (connection string, client secret in `appsettings.json`) – still not rotated.
 
 ## Deploy, then immediately run (in this order)
+0. Re-run the zip/phone backfill from `001` (the two `UPDATE ... WHERE ZipCodeText IS NULL` statements). The old app keeps
+   writing only the legacy zip/phone columns, so any order placed before the deploy leaves the new text columns empty
+   and the Orders page fails ("Data is Null") until they are filled. (Done once for order #739 on 2026-12-17.)
 1. `003_cutover_release_cart_stock.sql` – releases stock held by open carts (stock is now taken at order submit) and
    syncs vendor availability.
 2. `007_cutover_legacy_orders.sql` – marks every existing order Complete + legacy. Until this runs, the old orders
