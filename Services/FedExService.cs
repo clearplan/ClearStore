@@ -185,14 +185,21 @@ namespace ClearStore.Services
                 if (d.RootElement.TryGetProperty("errors", out var errs) && errs.ValueKind == JsonValueKind.Array)
                 {
                     var msgs = errs.EnumerateArray().Select(e =>
-                        (e.TryGetProperty("code", out var code) ? code.GetString() + ": " : "") +
-                        (e.TryGetProperty("message", out var m) ? m.GetString() : "")).Where(x => x.Length > 0);
+                        e.ValueKind != JsonValueKind.Object ? e.ToString() :
+                        (e.TryGetProperty("code", out var code) ? code.ToString() + ": " : "") +
+                        (e.TryGetProperty("message", out var m) ? m.ToString() : "") +
+                        (e.TryGetProperty("parameterList", out var pl) && pl.ValueKind == JsonValueKind.Array
+                            ? " [" + string.Join(", ", pl.EnumerateArray().Select(x => (x.TryGetProperty("key", out var k) ? k.ToString() + "=" : "") + (x.TryGetProperty("value", out var v) ? v.ToString() : ""))) + "]" : "")
+                        ).Where(x => x.Length > 0);
                     var text = string.Join("; ", msgs);
                     if (text.Length > 0) return text;
                 }
             }
             catch { /* not json */ }
-            return $"HTTP {status}";
+            // Unknown shape: show what FedEx actually said (it contains no credentials) so the cause can be fixed.
+            var snippet = Regex.Replace(body ?? "", @"\s+", " ").Trim();
+            if (snippet.Length > 600) snippet = snippet[..600] + "…";
+            return snippet.Length == 0 ? $"HTTP {status} (empty response)" : $"HTTP {status}: {snippet}";
         }
 
         private static string Digits(string? s) => Regex.Replace(s ?? "", @"\D", "");
