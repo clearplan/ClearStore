@@ -46,6 +46,8 @@ builder.Services.AddScoped<ClearStore.Services.SettingsService>();
 builder.Services.AddScoped<ClearStore.Services.NotificationService>();
 builder.Services.AddScoped<ClearStore.Services.OrderWorkflowService>();
 builder.Services.AddScoped<ClearStore.Services.OrderEmailService>();
+builder.Services.AddHttpClient();
+builder.Services.AddScoped<ClearStore.Services.FedExService>();
 
 builder.Services.AddAuthorization(options =>
 {

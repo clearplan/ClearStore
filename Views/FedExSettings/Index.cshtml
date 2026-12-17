@@ -1,0 +1,82 @@
+@using ClearStore.Services
+@model FedExConfig
+@{
+    ViewData["Title"] = "FedEx shipping";
+}
+
+<div class="cp-view-container view-md">
+    <div class="cp-view-content">
+        <header class="cp-view-header">
+            <h1>@ViewData["Title"]</h1>
+            <a asp-controller="StoreSettings" asp-action="Index" class="cp-button gray">Settings</a>
+        </header>
+        @if (ViewBag.Notice != null) { <div class="cp-notice green compact"><p>@ViewBag.Notice</p></div> }
+        @if (ViewBag.Error != null) { <div class="cp-notice caution compact"><p>@ViewBag.Error</p></div> }
+        <div class="cp-notice @(Model.IsComplete ? "green" : "info") compact">
+            <p>@(Model.IsComplete ? "FedEx labels are enabled (" + Model.Environment + ")." : "FedEx labels stay switched off on orders until everything below is filled in.")</p>
+        </div>
+
+        <form method="post" asp-action="Save" class="cp-region vstack gap-md">
+            @Html.AntiForgeryToken()
+            <h3>FedEx developer project</h3>
+            <div class="cp-field-group">
+                <label class="cp-field-label" for="Environment">Environment</label>
+                <select class="cp-field" id="Environment" name="Environment">
+                    <option value="sandbox" selected="@(Model.Environment != "production")">Sandbox (test labels &ndash; not valid for shipping)</option>
+                    <option value="production" selected="@(Model.Environment == "production")">Production (real labels, real charges)</option>
+                </select>
+                <small>Sandbox and production use different API keys. Keep this on Sandbox until a test label looks right.</small>
+            </div>
+            <div class="cp-field-group">
+                <label class="cp-field-label" for="ClientId">API key (client ID)</label>
+                <input class="cp-field" id="ClientId" name="ClientId" value="@Model.ClientId" autocomplete="off" />
+            </div>
+            <div class="cp-field-group">
+                <label class="cp-field-label" for="clientSecret">Secret key</label>
+                <input class="cp-field" id="clientSecret" name="clientSecret" type="password" autocomplete="new-password" placeholder="@(Model.SecretStored ? (Model.ClientSecret.Length > 0 ? "Saved (encrypted) – leave blank to keep" : "A saved secret can't be read here – enter it again") : "")" />
+                <small>Stored encrypted. It is never shown again.</small>
+            </div>
+            <div class="cp-field-group">
+                <label class="cp-field-label" for="AccountNumber">FedEx account number</label>
+                <input class="cp-field" id="AccountNumber" name="AccountNumber" value="@Model.AccountNumber" autocomplete="off" />
+                <small>The corporate account billed for shipping.</small>
+            </div>
+
+            <h3>Service</h3>
+            <div class="cp-field-group">
+                <label class="cp-field-label" for="ServiceType">Service</label>
+                <select class="cp-field" id="ServiceType" name="ServiceType">
+                    @foreach (var s in FedExService.ServiceTypes) { <option value="@s" selected="@(Model.ServiceType == s)">@s.Replace('_', ' ')</option> }
+                </select>
+            </div>
+            <div class="cp-field-group">
+                <label><input type="checkbox" name="Residential" value="true" @(Model.Residential ? "checked" : "") /> Deliveries are to homes (residential)</label>
+                <input type="hidden" name="Residential" value="false" />
+            </div>
+            <div class="cp-field-group">
+                <label class="cp-field-label" for="PickupType">Pickup</label>
+                <select class="cp-field" id="PickupType" name="PickupType">
+                    @foreach (var s in FedExService.PickupTypes) { <option value="@s" selected="@(Model.PickupType == s)">@s.Replace('_', ' ')</option> }
+                </select>
+            </div>
+
+            <h3>Ship-from (Westborough)</h3>
+            <div class="cp-field-group"><label class="cp-field-label" for="FromName">Contact name</label><input class="cp-field" id="FromName" name="FromName" value="@Model.FromName" /></div>
+            <div class="cp-field-group"><label class="cp-field-label" for="FromCompany">Company</label><input class="cp-field" id="FromCompany" name="FromCompany" value="@Model.FromCompany" /></div>
+            <div class="cp-field-group"><label class="cp-field-label" for="FromPhone">Phone</label><input class="cp-field" id="FromPhone" name="FromPhone" value="@Model.FromPhone" /></div>
+            <div class="cp-field-group"><label class="cp-field-label" for="FromStreet">Street</label><input class="cp-field" id="FromStreet" name="FromStreet" value="@Model.FromStreet" /></div>
+            <div class="cp-field-row">
+                <div class="cp-field-group"><label class="cp-field-label" for="FromCity">City</label><input class="cp-field" id="FromCity" name="FromCity" value="@Model.FromCity" /></div>
+                <div class="cp-field-group"><label class="cp-field-label" for="FromState">State</label><input class="cp-field" id="FromState" name="FromState" value="@Model.FromState" maxlength="2" /></div>
+                <div class="cp-field-group"><label class="cp-field-label" for="FromZip">Zip</label><input class="cp-field" id="FromZip" name="FromZip" value="@Model.FromZip" /></div>
+            </div>
+            <div class="cp-field-actions"><button class="cp-button filled blue" type="submit">Save</button></div>
+        </form>
+
+        <form method="post" asp-action="Test" class="cp-region">
+            @Html.AntiForgeryToken()
+            <p>Checks the saved key and secret by signing in to FedEx. Save first.</p>
+            <button class="cp-button gray" type="submit">Test connection</button>
+        </form>
+    </div>
+</div>

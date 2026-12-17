@@ -8,6 +8,7 @@
     var vendorRows = (HashSet<int>)ViewBag.VendorRows;
     var canApprove = (await Auth.AuthorizeAsync(User, "cap:ApproveOrders")).Succeeded;
     var canProcess = (await Auth.AuthorizeAsync(User, "cap:ProcessOrders")).Succeeded;
+    var canSettings = (await Auth.AuthorizeAsync(User, "cap:ManageSettings")).Succeeded;
     var status = o.StatusId ?? OrderStatus.Submitted;
 }
 
@@ -88,6 +89,48 @@
                 </p>
                 <form asp-action="ResendVendor" asp-route-id="@o.ProductOrderId" method="post">@Html.AntiForgeryToken()<button class="cp-button compact gray" type="submit">@(o.VendorSentDate != null ? "Resend JNI email" : "Send JNI email")</button></form>
             </div>
+        }
+
+        @if ((status == OrderStatus.Approved || status == OrderStatus.Complete) && (bool)ViewBag.HasStockedLines)
+        {
+            var shipment = ViewBag.Shipment;
+            <section class="cp-frame">
+                <h3>FedEx shipping label <small>(Westborough items; JNI ships its own)</small></h3>
+                @if (shipment != null)
+                {
+                    <p>Tracking <b>@shipment.TrackingNumber</b> &middot; @shipment.WeightLbs lb &middot; created by @shipment.CreatedBy @(shipment.Environment == "sandbox" ? "(SANDBOX test label – not valid for shipping)" : "")</p>
+                    <div class="hstack gap-md">
+                        <a asp-action="LabelPdf" asp-route-id="@o.ProductOrderId" target="_blank" class="cp-button filled blue">Open / print label (PDF)</a>
+                        @if (canProcess)
+                        {
+                            <form asp-action="VoidLabel" asp-route-id="@o.ProductOrderId" method="post" onsubmit="return confirm('Void this FedEx label? The shipment will be cancelled with FedEx.');">@Html.AntiForgeryToken()<button class="cp-button gray" type="submit">Void label</button></form>
+                        }
+                    </div>
+                }
+                else if (!canProcess)
+                {
+                    <p>No label yet.</p>
+                }
+                else
+                {
+                    <form asp-action="CreateLabel" asp-route-id="@o.ProductOrderId" method="post" class="hstack gap-md" style="align-items:end;flex-wrap:wrap">
+                        @Html.AntiForgeryToken()
+                        <div class="cp-field-group" style="width:9rem">
+                            <label class="cp-field-label" for="weight">Weight (lb)</label>
+                            <input class="cp-field" id="weight" name="weight" type="number" step="0.1" min="0.1" max="150" value="@ViewBag.DefaultWeight" required />
+                        </div>
+                        <button class="cp-button filled blue" type="submit" disabled="@(!(bool)ViewBag.FedExReady)">Create FedEx label</button>
+                    </form>
+                    @if (!(bool)ViewBag.FedExReady)
+                    {
+                        <p class="fs-14">FedEx isn't set up yet. @if (canSettings) { <a asp-controller="FedExSettings" asp-action="Index" class="link">Open FedEx settings</a> } else { <text>Ask a settings admin to finish Admin &gt; FedEx.</text> }</p>
+                    }
+                    else if ((string)ViewBag.FedExEnv == "sandbox")
+                    {
+                        <p class="fs-14">FedEx is in <b>sandbox</b> mode: labels are test labels and can't be used to ship.</p>
+                    }
+                }
+            </section>
         }
 
         <div class="cp-region">

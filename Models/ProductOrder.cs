@@ -73,5 +73,8 @@ namespace ClearStore.Models
         public DateTime? VendorSentDate { get; set; }
         public string? VendorSentBy { get; set; }
 
+        /// <summary>Per-order package weight override for shipping labels (null = use the default setting).</summary>
+        public decimal? ShipWeightLbs { get; set; }
+
     }
 }

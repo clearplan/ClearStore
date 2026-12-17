@@ -28,14 +28,20 @@ namespace ClearStore.Controllers
         private readonly StockService _stock;
         private readonly OrderWorkflowService _workflow;
         private readonly OrderEmailService _email;
+        private readonly FedExService _fedex;
+        private readonly SettingsService _settings;
+        private readonly AuditService _audit;
 
-        public ProductOrdersController(StoreContext context, GraphServiceClient client, StockService stock, OrderWorkflowService workflow, OrderEmailService email)
+        public ProductOrdersController(StoreContext context, GraphServiceClient client, StockService stock, OrderWorkflowService workflow, OrderEmailService email, FedExService fedex, SettingsService settings, AuditService audit)
         {
             _context = context;
             _client = client;
             _stock = stock;
             _workflow = workflow;
             _email = email;
+            _fedex = fedex;
+            _settings = settings;
+            _audit = audit;
         }
 
         [Authorize(Policy = Policies.Orders)]
@@ -292,11 +298,124 @@ namespace ClearStore.Controllers
                 .Select(i => i.Id).ToListAsync();
             ViewBag.VendorRows = new HashSet<int>(vendorRows);
 
+            // shipping label (Westborough lines only)
+            var cfg = await _fedex.GetConfigAsync();
+            ViewBag.FedExReady = cfg.IsComplete;
+            ViewBag.FedExEnv = cfg.Environment;
+            ViewBag.HasStockedLines = items.Any(i => i.ProductInventoryId == null || !vendorRows.Contains(i.ProductInventoryId.Value));
+            ViewBag.DefaultWeight = order.ShipWeightLbs ?? await _settings.GetDecimalAsync(SettingsService.Keys.DefaultShipWeightLbs);
+            ViewBag.Shipment = await _context.OrderShipments.AsNoTracking()
+                .Where(x => x.ProductOrderId == id && x.Status == OrderShipment.Active)
+                .Select(x => new { x.OrderShipmentId, x.TrackingNumber, x.WeightLbs, x.CreatedBy, x.CreatedDate, x.Environment }).FirstOrDefaultAsync();
+
             ViewBag.Notice = TempData["Notice"];
             ViewBag.Error = TempData["Error"];
             ViewBag.EmailWarning = TempData["EmailWarning"];
 
             return View(new ProductOrderDetailModel { ProductOrder = order, ProductOrderItems = items });
+        }
+
+
+        /// <summary>Create the FedEx label for the Westborough items of an approved order.</summary>
+        [Authorize(Policy = Policies.Process)]
+        [HttpPost("label/{id}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateLabel(int id, decimal weight)
+        {
+            IActionResult Back(string key, string msg) { TempData[key] = msg; return RedirectToAction(nameof(Details), new { id }); }
+
+            var order = await _context.ProductOrders.FirstOrDefaultAsync(o => o.ProductOrderId == id);
+            if (order == null) return NotFound();
+            if (order.StatusId != OrderStatus.Approved && order.StatusId != OrderStatus.Complete)
+                return Back("Error", "Labels can only be created for approved orders.");
+            if (weight <= 0 || weight > 150) return Back("Error", "Enter a package weight between 0.1 and 150 lbs.");
+            weight = Math.Round(weight, 1);
+
+            var cfg = await _fedex.GetConfigAsync();
+            if (!cfg.IsComplete) return Back("Error", "FedEx isn't set up yet (Admin > FedEx).");
+
+            var hasStocked = await _context.ProductItems.AnyAsync(i => i.ProductCartId == order.ProductCartId &&
+                (i.ProductInventory == null || i.ProductInventory.ProductOffice == null || !i.ProductInventory.ProductOffice.IsVendor));
+            if (!hasStocked) return Back("Error", "Everything on this order ships direct from JNI, so there is nothing to label.");
+
+            // reserve the one live label for this order (unique index) BEFORE calling FedEx, so a double-click can't create two
+            var stale = DateTime.UtcNow.AddMinutes(-2);
+            await _context.OrderShipments.Where(x => x.ProductOrderId == id && x.Status == OrderShipment.Pending && x.CreatedDate < stale).ExecuteDeleteAsync();
+            var row = new OrderShipment
+            {
+                ProductOrderId = id, Status = OrderShipment.Pending, Environment = cfg.Environment, ServiceType = cfg.ServiceType,
+                WeightLbs = weight, CreatedBy = _audit.CurrentUser
+            };
+            try
+            {
+                _context.OrderShipments.Add(row);
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                _context.Entry(row).State = EntityState.Detached;
+                return Back("Error", "This order already has a label (or one is being created right now).");
+            }
+
+            try
+            {
+                var (tracking, pdf) = await _fedex.CreateLabelAsync(cfg, order, weight);
+                row.TrackingNumber = tracking; row.LabelPdf = pdf; row.Status = OrderShipment.Active;
+                order.ShipWeightLbs = weight;
+                _audit.Add("ProductOrder", id.ToString(), "FedEx label created", $"{cfg.Environment} {tracking} {weight} lb");
+                await _context.SaveChangesAsync();
+                return Back("Notice", $"FedEx label created (tracking {tracking}).");
+            }
+            catch (Exception ex) when (ex is FedExException or HttpRequestException)
+            {
+                _context.OrderShipments.Remove(row);
+                await _context.SaveChangesAsync();
+                return Back("Error", "FedEx couldn't create the label: " + ex.Message);
+            }
+        }
+
+
+        [Authorize(Policy = Policies.Orders)]
+        [HttpGet("label/{id}/pdf")]
+        public async Task<IActionResult> LabelPdf(int id)
+        {
+            var pdf = await _context.OrderShipments.AsNoTracking()
+                .Where(x => x.ProductOrderId == id && x.Status == OrderShipment.Active).Select(x => x.LabelPdf).FirstOrDefaultAsync();
+            if (pdf == null) return NotFound();
+            Response.Headers["Content-Disposition"] = $"inline; filename=\"fedex-order-{id}.pdf\"";
+            return File(pdf, "application/pdf");
+        }
+
+
+        /// <summary>Cancel the FedEx shipment (e.g. wrong weight/address) so a new label can be made.</summary>
+        [Authorize(Policy = Policies.Process)]
+        [HttpPost("label/void/{id}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> VoidLabel(int id)
+        {
+            var row = await _context.OrderShipments.FirstOrDefaultAsync(x => x.ProductOrderId == id && x.Status == OrderShipment.Active);
+            if (row == null)
+            {
+                TempData["Error"] = "There is no active label to void.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            try
+            {
+                var cfg = await _fedex.GetConfigAsync();
+                await _fedex.CancelAsync(cfg, row.TrackingNumber!);
+            }
+            catch (Exception ex) when (ex is FedExException or HttpRequestException)
+            {
+                TempData["Error"] = "FedEx couldn't cancel the shipment: " + ex.Message;
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            row.Status = OrderShipment.Voided; row.VoidedBy = _audit.CurrentUser; row.VoidedDate = DateTime.UtcNow;
+            _audit.Add("ProductOrder", id.ToString(), "FedEx label voided", row.TrackingNumber);
+            await _context.SaveChangesAsync();
+            TempData["Notice"] = "Label voided. You can create a new one.";
+            return RedirectToAction(nameof(Details), new { id });
         }
 
 
