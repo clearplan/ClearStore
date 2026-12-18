@@ -782,6 +782,11 @@ namespace ClearStore.Controllers
                          .Where(a => a.Entity == "ProductOrder" && a.EntityId == o.ProductOrderId.ToString() && !covered.Contains(a.Action))
                          .OrderBy(a => a.EventDate).ToListAsync())
             {
+                // The vendor email is already shown as "Sent to JNI" (from the order's own sent date): don't list it twice.
+                // Earlier sends (before a resend) stay visible.
+                if (a.Action == "Email sent" && a.Detail != null && a.Detail.Contains("(JNI)") && o.VendorSentDate != null
+                    && Math.Abs((a.EventDate - o.VendorSentDate.Value).TotalMinutes) < 2) continue;
+
                 var kind = a.Action.Contains("cancel", StringComparison.OrdinalIgnoreCase) ? "bad" : "info";
                 Add(a.EventDate, a.Action, a.User, a.Detail, kind);
             }
