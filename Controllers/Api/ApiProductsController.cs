@@ -141,6 +141,19 @@ namespace ClearStore.Controllers.Api
         }
 
 
+        public record ImageColorRequest(int? ColorId);
+
+        [HttpPut("image/{id}/color")]
+        public async Task<IActionResult> SetImageColor(int id, [FromBody] ImageColorRequest request)
+        {
+            if (request.ColorId != null && !await _context.ProductColors.AnyAsync(c => c.Id == request.ColorId))
+                return BadRequest(new { error = "Unknown color." });
+
+            var n = await _context.ProductImages.Where(i => i.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.ProductColorId, request.ColorId));
+            return n == 0 ? NotFound() : Ok(new { success = true });
+        }
+
         [HttpDelete("image/delete/{id}")]
         public async Task<IActionResult> DeleteImage(int id)
         {

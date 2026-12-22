@@ -75,6 +75,16 @@ namespace ClearStore.Controllers
             return View(rows);
         }
 
+        /// <summary>Colors offered for tagging photos: the product's own stock colors, or every color if it has none yet.</summary>
+        private async Task<List<ProductColor>> PhotoColorsAsync(int productId)
+        {
+            var colors = await _context.ProductColors.AsNoTracking()
+                .Where(c => _context.ProductInventory.Any(i => i.ProductId == productId && i.ProductColorId == c.Id)
+                            || _context.ProductImages.Any(p => p.ProductId == productId && p.ProductColorId == c.Id))
+                .OrderBy(c => c.Name).ToListAsync();
+            return colors.Count > 0 ? colors : await _context.ProductColors.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
+        }
+
         public IActionResult Create()
         {
             var colorCategories = _context.ProductColorCategories.ToList();
@@ -174,6 +184,7 @@ namespace ClearStore.Controllers
             var colorCategories = _context.ProductColorCategories.ToList();
             var genders = _context.ProductGenders.ToList();
             var images = _context.ProductImages.Where(d => d.ProductId == product.Id).ToList();
+            ViewBag.PhotoColors = await PhotoColorsAsync(product.Id);
 
             var model = new ProductCrudModel
             {
@@ -253,6 +264,7 @@ namespace ClearStore.Controllers
             var colorCategories = _context.ProductColorCategories.ToList();
             var genders = _context.ProductGenders.ToList();
             var images = _context.ProductImages.Where(d => d.ProductId == model.Product.Id).ToList();
+            ViewBag.PhotoColors = await PhotoColorsAsync(model.Product.Id);
 
             model.ProductColorCategories = colorCategories;
             model.ProductGenders = genders;

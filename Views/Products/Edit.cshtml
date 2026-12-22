@@ -98,13 +98,22 @@
                 </div>
                 @if (Model.Images != null)
                 {
-                    <div class="hstack gap">
+                    <p class="fs-14">Pick the color each photo shows. It saves right away, and the JNI email uses the photo that matches the ordered color.</p>
+                    <div class="hstack gap photo-list">
                         @foreach (var image in Model.Images)
                         {
                             <div class="cp-frame compact">
                                 <div>
                                     <img src="@Url.Action("GetImage", "Images", new { id = image.Id })" class="img-8" />
                                 </div>
+                                <select class="cp-field" data-image-color="@image.Id" aria-label="Color shown in this photo">
+                                    <option value="">Color not set</option>
+                                    @foreach (var color in (List<ClearStore.Models.ProductColor>)ViewBag.PhotoColors)
+                                    {
+                                        <option value="@color.Id" selected="@(image.ProductColorId == color.Id)">@color.Name?.Trim()</option>
+                                    }
+                                </select>
+                                <small data-image-status aria-live="polite"></small>
                                 <div class="cp-button warning compact filled istack" data-delete-image="@image.Id">
                                     <i class="fi fi-delete-regular fs-1"></i>
                                 </div>

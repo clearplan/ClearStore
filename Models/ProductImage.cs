@@ -20,6 +20,9 @@ namespace ClearStore.Models
 
         public byte[]? ImageData { get; set; }
 
+        /// <summary>Which color this photo shows (null = not tagged). Used to pick the picture in the vendor email.</summary>
+        public int? ProductColorId { get; set; }
+
         [NotMapped]
         public bool Selected { get; set; }
     }

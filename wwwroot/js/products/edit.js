@@ -13,6 +13,12 @@ class ProductEdit extends Product {
             this.deleteProduct(id);
         });
 
+        // tag each photo with the color it shows (saves on change)
+        document.querySelectorAll('[data-image-color]').forEach(select => {
+            select.dataset.saved = select.value;
+            select.addEventListener('change', () => this.setImageColor(select));
+        });
+
         // delete images
         this.deleteImageButtons = Array.from(document.querySelectorAll('[data-delete-image]'));
 
@@ -24,6 +30,23 @@ class ProductEdit extends Product {
                     this.deleteImage(id, parent);
                 })
             })
+        }
+    }
+
+    async setImageColor(select) {
+        const status = select.parentElement.querySelector('[data-image-status]');
+        try {
+            const res = await fetch(`/api/apiproducts/image/${select.dataset.imageColor}/color`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ colorId: select.value ? +select.value : null })
+            });
+            if (!res.ok) throw new Error(res.status);
+            select.dataset.saved = select.value;
+            status.textContent = 'Saved';
+        } catch {
+            select.value = select.dataset.saved;
+            status.textContent = 'Not saved. Try again.';
         }
     }
 

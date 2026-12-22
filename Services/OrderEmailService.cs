@@ -142,6 +142,29 @@ namespace ClearStore.Services
             await SendAsync($"Your ClearStore order #{order.ProductOrderId} was not approved", html, new[] { Addr(order.Email) }, cc.Where(c => !string.Equals(c.EmailAddress?.Address, order.Email, StringComparison.OrdinalIgnoreCase)));
         }
 
+        /// <summary>
+        /// The photo to show for an ordered product and color, or null when we can't tell which one is right
+        /// (a wrong-color picture could make the vendor ship the wrong item, so no picture is better).
+        /// </summary>
+        private async Task<int?> PickPhotoAsync(int productId, int? colorId)
+        {
+            var photos = await _context.ProductImages.AsNoTracking().Where(p => p.ProductId == productId)
+                .OrderBy(p => p.Id).Select(p => new { p.Id, p.ProductColorId }).ToListAsync();
+            if (photos.Count == 0) return null;
+            if (colorId == null) return photos[0].Id;                               // no color was ordered
+
+            var match = photos.FirstOrDefault(p => p.ProductColorId == colorId);
+            if (match != null) return match.Id;
+
+            var untagged = photos.FirstOrDefault(p => p.ProductColorId == null);    // never a photo tagged as another color
+            if (untagged == null) return null;
+            if (photos.Count == 1) return untagged.Id;
+
+            var colors = await _context.ProductInventory.AsNoTracking().Where(i => i.ProductId == productId && i.ProductColorId != null)
+                .Select(i => i.ProductColorId).Distinct().CountAsync();
+            return colors <= 1 ? untagged.Id : null;                                // several photos of a one-color item are fine
+        }
+
         /// <summary>Builds (but does not send) one email per vendor office on the order, containing only that vendor's lines.</summary>
         public async Task<List<EmailDraft>> BuildVendorEmailsAsync(ProductOrder order)
         {
@@ -151,6 +174,7 @@ namespace ClearStore.Services
                 {
                     OfficeId = i.ProductInventory!.ProductOfficeId,
                     i.ProductId,
+                    i.ProductColorId,
                     Name = i.Product != null ? i.Product.Name : "(removed product)",
                     Size = i.ProductSize != null ? i.ProductSize.Name : null,
                     Color = i.ProductColor != null ? i.ProductColor.Name : null,
@@ -161,13 +185,19 @@ namespace ClearStore.Services
             var drafts = new List<EmailDraft>();
             if (lines.Count == 0) return drafts;
 
+            // one thumbnail per photo actually needed, chosen by the ordered color
+            var photoFor = new Dictionary<(int Product, int? Color), int>();
             var thumbnails = new Dictionary<int, (byte[] Jpeg, int Width, int Height)>();
-            foreach (var productId in lines.Where(l => l.ProductId != null).Select(l => l.ProductId!.Value).Distinct())
+            foreach (var key in lines.Where(l => l.ProductId != null).Select(l => (Product: l.ProductId!.Value, Color: l.ProductColorId)).Distinct())
             {
-                // the same first photo the store shows for the product
-                var data = await _context.ProductImages.AsNoTracking().Where(p => p.ProductId == productId)
-                    .OrderBy(p => p.Id).Select(p => p.ImageData).FirstOrDefaultAsync();
-                if (EmailThumbnail.Create(data) is { } thumb) thumbnails[productId] = thumb;
+                if (await PickPhotoAsync(key.Product, key.Color) is not int imageId) continue;
+                if (!thumbnails.ContainsKey(imageId))
+                {
+                    var data = await _context.ProductImages.AsNoTracking().Where(p => p.Id == imageId).Select(p => p.ImageData).FirstOrDefaultAsync();
+                    if (EmailThumbnail.Create(data) is not { } thumb) continue;
+                    thumbnails[imageId] = thumb;
+                }
+                photoFor[key] = imageId;
             }
 
             var cc = (await _notifications.ResolveAsync(NotificationEvents.VendorOrderSent)).ToList();
@@ -185,10 +215,11 @@ namespace ClearStore.Services
                 foreach (var l in group)
                 {
                     var photo = "";
-                    if (l.ProductId is int pid && thumbnails.TryGetValue(pid, out var t))
+                    if (l.ProductId is int pid && photoFor.TryGetValue((pid, l.ProductColorId), out var imageId))
                     {
-                        var cid = $"product-{pid}";
-                        images[pid] = new FileAttachment { OdataType = "#microsoft.graph.fileAttachment", Name = $"{cid}.jpg", ContentType = "image/jpeg", ContentBytes = t.Jpeg, ContentId = cid, IsInline = true };
+                        var t = thumbnails[imageId];
+                        var cid = $"photo-{imageId}";
+                        images[imageId] = new FileAttachment { OdataType = "#microsoft.graph.fileAttachment", Name = $"{cid}.jpg", ContentType = "image/jpeg", ContentBytes = t.Jpeg, ContentId = cid, IsInline = true };
                         photo = $"<img src=\"cid:{cid}\" width=\"{t.Width}\" height=\"{t.Height}\" alt=\"{E(l.Name)}\" style=\"display:block\">";
                     }
                     var details = string.Join(" · ", new[] { l.Size?.Trim(), l.Color?.Trim(), l.Gender?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
@@ -201,7 +232,7 @@ namespace ClearStore.Services
                 var html = $"<p>Please fulfil the following ClearPlan store order and <b>ship it directly to the recipient below</b>. " +
                            $"Please reference <b>ClearStore order #{order.ProductOrderId}</b> on your invoice.</p>" +
                            $"<h4 style=\"margin:12px 0 4px\">Items</h4>{sb}" +
-                           "<p style=\"color:#666;font-size:12px\">Photos show the product; please go by the size and color listed.</p>" +
+                           "<p style=\"color:#666;font-size:12px\">Please go by the size and color listed.</p>" +
                            $"<h4 style=\"margin:12px 0 4px\">Ship to</h4>{ShipTo(order)}";
 
                 drafts.Add(new EmailDraft($"ClearPlan order #{order.ProductOrderId} – please ship to {order.Recipient}", html,
