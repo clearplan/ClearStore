@@ -103,11 +103,11 @@ namespace ClearStore.Controllers
                         Quantity = pi.Quantity,
                         ProductInventoryId = pi.ProductInventoryId,
                         Image = _context.ProductImages
-                            .Where(d => d.ProductId == pi.ProductId)
+                            .Where(d => d.ProductId == pi.ProductId).OrderByDescending(d => d.ProductColorId == pi.ProductColorId).ThenBy(d => d.Id)
                             .Select(i => i.ImageData)
                             .FirstOrDefault(),
                         ImageDetail = _context.ProductImages
-                            .Where(d => d.ProductId == pi.ProductId)
+                            .Where(d => d.ProductId == pi.ProductId).OrderByDescending(d => d.ProductColorId == pi.ProductColorId).ThenBy(d => d.Id)
                             .Select(i => new ImageDetail
                             {
                                 ImageId = i.Id,

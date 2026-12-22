@@ -117,11 +117,11 @@ namespace ClearStore.Controllers
                         Quantity = pi.Quantity,
                         ProductInventoryId = pi.ProductInventoryId,
                         Image = _context.ProductImages
-                            .Where(d => d.ProductId == pi.ProductId)
+                            .Where(d => d.ProductId == pi.ProductId).OrderByDescending(d => d.ProductColorId == pi.ProductColorId).ThenBy(d => d.Id)
                             .Select(i => i.ImageData)
                             .FirstOrDefault(),
                         ImageDetail = _context.ProductImages
-                            .Where(d => d.ProductId == pi.ProductId)
+                            .Where(d => d.ProductId == pi.ProductId).OrderByDescending(d => d.ProductColorId == pi.ProductColorId).ThenBy(d => d.Id)
                             .Select(i => new ImageDetail
                             {
                                 ImageId = i.Id,
@@ -265,9 +265,9 @@ namespace ClearStore.Controllers
                     GenderName = pi.Product != null && pi.Product.ProductGender != null ? pi.Product.ProductGender.Name : null,
                     Quantity = pi.Quantity,
                     ProductInventoryId = pi.ProductInventoryId,
-                    Image = _context.ProductImages.Where(d => d.ProductId == pi.ProductId).Select(i => i.ImageData).FirstOrDefault(),
+                    Image = _context.ProductImages.Where(d => d.ProductId == pi.ProductId).OrderByDescending(d => d.ProductColorId == pi.ProductColorId).ThenBy(d => d.Id).Select(i => i.ImageData).FirstOrDefault(),
                     ImageDetail = _context.ProductImages
-                        .Where(d => d.ProductId == pi.ProductId)
+                        .Where(d => d.ProductId == pi.ProductId).OrderByDescending(d => d.ProductColorId == pi.ProductColorId).ThenBy(d => d.Id)
                         .Select(i => new ImageDetail { ImageId = i.Id, ImageData = i.ImageData, ImageName = i.ImageName ?? string.Empty })
                         .FirstOrDefault()
                 })
@@ -305,7 +305,7 @@ namespace ClearStore.Controllers
                     Quantity = pi.Quantity,
                     ProductInventoryId = pi.ProductInventoryId,
                     ImageDetail = _context.ProductImages
-                        .Where(d => d.ProductId == pi.ProductId)
+                        .Where(d => d.ProductId == pi.ProductId).OrderByDescending(d => d.ProductColorId == pi.ProductColorId).ThenBy(d => d.Id)
                         .Select(i => new ImageDetail { ImageId = i.Id, ImageData = i.ImageData, ImageName = i.ImageName ?? string.Empty })
                         .FirstOrDefault()
                 })
