@@ -43,6 +43,7 @@
     <PackageReference Include="Microsoft.Identity.Web.GraphServiceClient" Version="4.2.0" />
     <PackageReference Include="Microsoft.Identity.Web.UI" Version="4.2.0" />
     <PackageReference Include="SendGrid" Version="9.29.3" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.9" />
   </ItemGroup>
 

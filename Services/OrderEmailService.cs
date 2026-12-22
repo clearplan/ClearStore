@@ -10,7 +10,7 @@ using System.Text;
 namespace ClearStore.Services
 {
     /// <summary>
-    /// Short, text-first order emails (no pictures, no attachments): items, who/where, and a link.
+    /// Short order emails: items, who/where, and a link. Only the vendor email carries pictures (small inline thumbnails).
     /// Sent as the signed-in user (delegated Mail.Send).
     /// </summary>
     public class OrderEmailService
@@ -78,7 +78,12 @@ namespace ClearStore.Services
                    (string.IsNullOrWhiteSpace(o.Notes) ? "" : $"<div style=\"margin-top:6px\"><i>Notes:</i> {E(o.Notes)}</div>");
         }
 
-        private async Task SendAsync(string subject, string html, IEnumerable<Recipient> to, IEnumerable<Recipient>? cc = null)
+        /// <summary>One email ready to send; Images are inline attachments referenced by "cid:" in the HTML.</summary>
+        public record EmailDraft(string Subject, string Html, List<Recipient> To, List<Recipient> Cc, List<FileAttachment> Images);
+
+        private static string Wrap(string html) => $"<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;max-width:720px\">{html}</div>";
+
+        private async Task SendAsync(string subject, string html, IEnumerable<Recipient> to, IEnumerable<Recipient>? cc = null, List<FileAttachment>? images = null)
         {
             var toList = to.ToList();
             if (toList.Count == 0) throw new InvalidOperationException("No recipients are configured for this email (Admin > Notifications).");
@@ -88,9 +93,10 @@ namespace ClearStore.Services
                 Message = new Message
                 {
                     Subject = subject,
-                    Body = new ItemBody { ContentType = BodyType.Html, Content = $"<div style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;max-width:720px\">{html}</div>" },
+                    Body = new ItemBody { ContentType = BodyType.Html, Content = Wrap(html) },
                     ToRecipients = toList,
-                    CcRecipients = cc?.ToList()
+                    CcRecipients = cc?.ToList(),
+                    Attachments = images is { Count: > 0 } ? images.Cast<Attachment>().ToList() : null
                 },
                 SaveToSentItems = true
             });
@@ -136,17 +142,15 @@ namespace ClearStore.Services
             await SendAsync($"Your ClearStore order #{order.ProductOrderId} was not approved", html, new[] { Addr(order.Email) }, cc.Where(c => !string.Equals(c.EmailAddress?.Address, order.Email, StringComparison.OrdinalIgnoreCase)));
         }
 
-        /// <summary>
-        /// Approved -> each vendor (e.g. JNI) gets ONLY its own lines, with the customer ship-to.
-        /// Returns the number of vendor emails sent (0 = the order has no vendor lines).
-        /// </summary>
-        public async Task<int> SendVendorAsync(ProductOrder order)
+        /// <summary>Builds (but does not send) one email per vendor office on the order, containing only that vendor's lines.</summary>
+        public async Task<List<EmailDraft>> BuildVendorEmailsAsync(ProductOrder order)
         {
             var lines = await _context.ProductItems.AsNoTracking()
                 .Where(i => i.ProductCartId == order.ProductCartId && i.ProductInventory != null && i.ProductInventory.ProductOffice != null && i.ProductInventory.ProductOffice.IsVendor)
                 .Select(i => new
                 {
                     OfficeId = i.ProductInventory!.ProductOfficeId,
+                    i.ProductId,
                     Name = i.Product != null ? i.Product.Name : "(removed product)",
                     Size = i.ProductSize != null ? i.ProductSize.Name : null,
                     Color = i.ProductColor != null ? i.ProductColor.Name : null,
@@ -154,10 +158,19 @@ namespace ClearStore.Services
                     Qty = i.Quantity ?? 0
                 }).ToListAsync();
 
-            if (lines.Count == 0) return 0;
+            var drafts = new List<EmailDraft>();
+            if (lines.Count == 0) return drafts;
 
-            var cc = await _notifications.ResolveAsync(NotificationEvents.VendorOrderSent);
-            var sent = 0;
+            var thumbnails = new Dictionary<int, (byte[] Jpeg, int Width, int Height)>();
+            foreach (var productId in lines.Where(l => l.ProductId != null).Select(l => l.ProductId!.Value).Distinct())
+            {
+                // the same first photo the store shows for the product
+                var data = await _context.ProductImages.AsNoTracking().Where(p => p.ProductId == productId)
+                    .OrderBy(p => p.Id).Select(p => p.ImageData).FirstOrDefaultAsync();
+                if (EmailThumbnail.Create(data) is { } thumb) thumbnails[productId] = thumb;
+            }
+
+            var cc = (await _notifications.ResolveAsync(NotificationEvents.VendorOrderSent)).ToList();
             foreach (var group in lines.GroupBy(l => l.OfficeId))
             {
                 var office = await _context.ProductOffices.AsNoTracking().FirstAsync(o => o.Id == group.Key);
@@ -165,31 +178,54 @@ namespace ClearStore.Services
                 if (addrs.Length == 0)
                     throw new InvalidOperationException($"No order email is set for {office.Location?.Trim()} (Admin > Office locations).");
 
+                var images = new Dictionary<int, FileAttachment>();
                 var sb = new StringBuilder("<table style=\"border-collapse:collapse;font-size:14px\"><thead><tr>" +
-                    "<th align=\"left\" style=\"padding:4px 12px 4px 0\">Qty</th><th align=\"left\" style=\"padding:4px 12px\">Item</th>" +
-                    "<th align=\"left\" style=\"padding:4px 12px\">Details</th></tr></thead><tbody>");
+                    "<th align=\"left\" style=\"padding:4px 12px 4px 0\">Photo</th><th align=\"left\" style=\"padding:4px 12px\">Qty</th>" +
+                    "<th align=\"left\" style=\"padding:4px 12px\">Item</th><th align=\"left\" style=\"padding:4px 12px\">Details</th></tr></thead><tbody>");
                 foreach (var l in group)
                 {
+                    var photo = "";
+                    if (l.ProductId is int pid && thumbnails.TryGetValue(pid, out var t))
+                    {
+                        var cid = $"product-{pid}";
+                        images[pid] = new FileAttachment { OdataType = "#microsoft.graph.fileAttachment", Name = $"{cid}.jpg", ContentType = "image/jpeg", ContentBytes = t.Jpeg, ContentId = cid, IsInline = true };
+                        photo = $"<img src=\"cid:{cid}\" width=\"{t.Width}\" height=\"{t.Height}\" alt=\"{E(l.Name)}\" style=\"display:block\">";
+                    }
                     var details = string.Join(" · ", new[] { l.Size?.Trim(), l.Color?.Trim(), l.Gender?.Trim() }.Where(x => !string.IsNullOrWhiteSpace(x)));
-                    sb.Append($"<tr><td style=\"padding:4px 12px 4px 0\">{l.Qty}</td><td style=\"padding:4px 12px\">{E(l.Name)}</td><td style=\"padding:4px 12px\">{E(details)}</td></tr>");
+                    const string cell = "padding:6px 12px;border-top:1px solid #e1e6eb;vertical-align:middle";
+                    sb.Append($"<tr><td width=\"120\" align=\"center\" style=\"{cell};padding-left:0\">{photo}</td><td style=\"{cell}\">{l.Qty}</td>" +
+                              $"<td style=\"{cell}\">{E(l.Name)}</td><td style=\"{cell}\">{E(details)}</td></tr>");
                 }
                 sb.Append("</tbody></table>");
 
                 var html = $"<p>Please fulfil the following ClearPlan store order and <b>ship it directly to the recipient below</b>. " +
                            $"Please reference <b>ClearStore order #{order.ProductOrderId}</b> on your invoice.</p>" +
                            $"<h4 style=\"margin:12px 0 4px\">Items</h4>{sb}" +
+                           "<p style=\"color:#666;font-size:12px\">Photos show the product; please go by the size and color listed.</p>" +
                            $"<h4 style=\"margin:12px 0 4px\">Ship to</h4>{ShipTo(order)}";
 
-                await SendAsync($"ClearPlan order #{order.ProductOrderId} – please ship to {order.Recipient}", html,
-                    addrs.Select(Addr), cc);
-                sent++;
+                drafts.Add(new EmailDraft($"ClearPlan order #{order.ProductOrderId} – please ship to {order.Recipient}", html,
+                    addrs.Select(Addr).ToList(), cc, images.Values.ToList()));
             }
+            return drafts;
+        }
+
+        /// <summary>
+        /// Approved -> each vendor (e.g. JNI) gets ONLY its own lines, with the customer ship-to.
+        /// Returns the number of vendor emails sent (0 = the order has no vendor lines).
+        /// </summary>
+        public async Task<int> SendVendorAsync(ProductOrder order)
+        {
+            var drafts = await BuildVendorEmailsAsync(order);
+            if (drafts.Count == 0) return 0;
+
+            foreach (var d in drafts) await SendAsync(d.Subject, d.Html, d.To, d.Cc, d.Images);
 
             var now = DateTime.UtcNow;
             var who = _http.HttpContext?.User.FindFirst("preferred_username")?.Value;
             await _context.ProductOrders.Where(o => o.ProductOrderId == order.ProductOrderId)
                 .ExecuteUpdateAsync(s => s.SetProperty(o => o.VendorSentDate, now).SetProperty(o => o.VendorSentBy, who));
-            return sent;
+            return drafts.Count;
         }
     }
 }
