@@ -143,26 +143,15 @@ namespace ClearStore.Services
         }
 
         /// <summary>
-        /// The photo to show for an ordered product and color, or null when we can't tell which one is right
-        /// (a wrong-color picture could make the vendor ship the wrong item, so no picture is better).
+        /// The photo to show for an ordered product and color: the one tagged with that color, otherwise the product's first
+        /// photo (which may show another color; the email tells the vendor to go by the listed size and color).
         /// </summary>
         private async Task<int?> PickPhotoAsync(int productId, int? colorId)
         {
             var photos = await _context.ProductImages.AsNoTracking().Where(p => p.ProductId == productId)
                 .OrderBy(p => p.Id).Select(p => new { p.Id, p.ProductColorId }).ToListAsync();
             if (photos.Count == 0) return null;
-            if (colorId == null) return photos[0].Id;                               // no color was ordered
-
-            var match = photos.FirstOrDefault(p => p.ProductColorId == colorId);
-            if (match != null) return match.Id;
-
-            var untagged = photos.FirstOrDefault(p => p.ProductColorId == null);    // never a photo tagged as another color
-            if (untagged == null) return null;
-            if (photos.Count == 1) return untagged.Id;
-
-            var colors = await _context.ProductInventory.AsNoTracking().Where(i => i.ProductId == productId && i.ProductColorId != null)
-                .Select(i => i.ProductColorId).Distinct().CountAsync();
-            return colors <= 1 ? untagged.Id : null;                                // several photos of a one-color item are fine
+            return (photos.FirstOrDefault(p => colorId != null && p.ProductColorId == colorId) ?? photos[0]).Id;
         }
 
         /// <summary>Builds (but does not send) one email per vendor office on the order, containing only that vendor's lines.</summary>
