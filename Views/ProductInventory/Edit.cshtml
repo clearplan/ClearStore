@@ -1,4 +1,4 @@
-@model ClearStore.Controllers.ProductInventoryController.MatrixModel
+﻿@model ClearStore.Controllers.ProductInventoryController.MatrixModel
 @{
     ViewData["Title"] = Model.ProductName;
 }
@@ -19,6 +19,15 @@
         <p>Type a count and press <kbd>Enter</kbd> or Tab &ndash; it saves immediately. A dashed box is empty: type a number to start stocking that size and color. Counts that changed while you were editing are never overwritten silently.</p>
         <div class="stock-msg" data-status-msg aria-live="polite"></div>
 
+        <section class="cp-region" data-photos-region hidden>
+            <div class="photo-head">
+                <h3>Photos</h3>
+                <button type="button" class="cp-button compact gray" data-open-dialog="#color-dialog">New color</button>
+            </div>
+            <p class="fs-14">Click a photo to enlarge it. Pick the color it shows; if the product doesn't have that color yet, it's added to the grid below.</p>
+            <div class="hstack gap photo-list" data-photos></div>
+        </section>
+
         <div data-matrix></div>
 
         <section class="cp-region" data-options-region hidden>
@@ -28,6 +37,29 @@
         </section>
     </div>
 </div>
+
+<dialog id="photo-dialog" class="app-dialog wide">
+    <div class="dlg-head"><h3>Photo</h3><button type="button" class="cp-button compact gray" data-close-dialog>Close</button></div>
+    <div class="dlg-body"><img data-photo-large alt="Product photo" class="photo-large" /></div>
+</dialog>
+
+<dialog id="color-dialog" class="app-dialog">
+    <form data-color-form>
+        <div class="dlg-head"><h3>New color</h3><button type="button" class="cp-button compact gray" data-close-dialog>Close</button></div>
+        <div class="dlg-body">
+            <div class="cp-field-group">
+                <label class="cp-field-label required" for="colorName">Color name</label>
+                <input class="cp-field" id="colorName" name="colorName" maxlength="20" required autocomplete="off" />
+                <small class="text-danger" data-color-error></small>
+            </div>
+            <p class="fs-14">It's added to the grid for this product and becomes available to all products.</p>
+        </div>
+        <div class="dlg-foot">
+            <button type="button" class="cp-button gray" data-close-dialog>Cancel</button>
+            <button type="submit" class="cp-button filled blue">Add color</button>
+        </div>
+    </form>
+</dialog>
 
 <script type="application/json" id="matrixData">@Html.Raw(Model.DataJson)</script>
 

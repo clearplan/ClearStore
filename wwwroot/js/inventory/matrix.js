@@ -33,6 +33,7 @@ function seedAxes() {
     // keep the catalogue's own order
     for (const s of data.sizes) if (data.rows.some(r => r.sizeId === s.id)) addUnique(sizeAxis, s.id);
     for (const c of data.colors) if (data.rows.some(r => r.colorId === c.id)) addUnique(colorAxis, c.id);
+    for (const p of data.photos) if (p.colorId) addUnique(colorAxis, p.colorId);   // tagged colors show even before they're stocked
     if (data.rows.some(r => r.sizeId == null)) sizeAxis.unshift(0);
     if (data.rows.some(r => r.colorId == null)) colorAxis.unshift(0);
     if (sizeAxis.length === 0) sizeAxis.push(0);     // one-size / non-apparel product
@@ -109,7 +110,7 @@ async function onChange(e) {
         (el.dataset.addAxis === 'size' ? sizeAxis : colorAxis).push(id);
         if (el.dataset.addAxis === 'size' && sizeAxis[0] === 0 && !data.rows.some(r => r.sizeId == null)) sizeAxis.shift();
         if (el.dataset.addAxis === 'color' && colorAxis[0] === 0 && !data.rows.some(r => r.colorId == null)) colorAxis.shift();
-        render(); return;
+        render(); renderPhotos(); return;
     }
     const act = el.dataset.act; if (!act) return;
 
@@ -171,4 +172,72 @@ host.addEventListener('keydown', e => {
     e.target.blur(); inputs[inputs.indexOf(e.target) + 1]?.focus();
 });
 
-index(); seedAxes(); render();
+// ---- photos ----
+const photoRegion = document.querySelector('[data-photos-region]');
+const photoHost = document.querySelector('[data-photos]');
+
+// add a color's column to the grid (nothing is stocked until a number is typed)
+function addColorColumn(id) {
+    if (colorAxis.includes(id)) return false;
+    colorAxis.push(id);
+    if (colorAxis[0] === 0 && !data.rows.some(r => r.colorId == null)) colorAxis.shift();
+    render();
+    return true;
+}
+
+function renderPhotos() {
+    photoRegion.hidden = false;
+    if (!data.photos.length) { photoHost.innerHTML = '<p class="fs-14">No photos yet. Upload them under Product details.</p>'; return; }
+    // the product's own colors first, then every other color
+    const mine = data.colors.filter(c => colorAxis.includes(c.id)), others = data.colors.filter(c => !colorAxis.includes(c.id));
+    const options = (list, sel) => list.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+    photoHost.innerHTML = data.photos.map(p => `<div class="cp-frame compact">
+        <button type="button" class="photo-zoom" data-zoom="${p.id}" aria-label="Enlarge photo"><img src="/Images/GetImage/${p.id}" class="img-8" alt="" /></button>
+        <select class="cp-field" data-photo="${p.id}" aria-label="Color shown in this photo">
+            <option value="">Color not set</option>
+            ${mine.length ? `<optgroup label="On this product">${options(mine, p.colorId)}</optgroup>` : ''}
+            <optgroup label="Other colors">${options(others, p.colorId)}</optgroup>
+        </select>
+        <small data-photo-status aria-live="polite"></small></div>`).join('');
+}
+
+photoHost.addEventListener('click', e => {
+    const b = e.target.closest('[data-zoom]'); if (!b) return;
+    document.querySelector('[data-photo-large]').src = `/Images/GetImage/${b.dataset.zoom}`;
+    document.getElementById('photo-dialog').showModal();
+});
+
+photoHost.addEventListener('change', async e => {
+    const sel = e.target.closest('[data-photo]'); if (!sel) return;
+    const photo = data.photos.find(p => p.id === +sel.dataset.photo);
+    const colorId = sel.value ? +sel.value : null;
+    let ok = false;
+    try {
+        const r = await fetch(`/api/apiproducts/image/${photo.id}/color`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ colorId }) });
+        ok = r.ok;
+    } catch { }
+    if (!ok) { sel.value = photo.colorId ?? ''; say('The photo color was not saved. Try again.', true); return; }
+    photo.colorId = colorId;
+    const added = colorId ? addColorColumn(colorId) : false;
+    renderPhotos();
+    photoHost.querySelector(`[data-photo="${photo.id}"]`).parentElement.querySelector('[data-photo-status]').textContent = 'Saved';
+    say(added ? `Saved. ${colorName(colorId)} added to the grid.` : 'Saved.');
+});
+
+const colorForm = document.querySelector('[data-color-form]');
+colorForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const error = colorForm.querySelector('[data-color-error]');
+    error.textContent = '';
+    const res = await api('color', { name: colorForm.colorName.value });
+    if (!res.ok) { error.textContent = res.json?.error || 'Could not add the color.'; return; }
+    if (!data.colors.some(c => c.id === res.json.id)) data.colors.push({ id: res.json.id, name: res.json.name });
+    const added = addColorColumn(res.json.id);
+    renderPhotos();
+    colorForm.reset();
+    colorForm.closest('dialog').close();
+    say(added ? `${res.json.name} added to the grid.` : `${res.json.name} is already on this product.`);
+}, true);
+
+index(); seedAxes(); render(); renderPhotos();

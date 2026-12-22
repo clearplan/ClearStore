@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Models;
 using ClearStore.Security;
 using ClearStore.Services;
@@ -48,6 +48,27 @@ namespace ClearStore.Controllers.Api
                 .Select(r => new { Product = r.Product != null ? r.Product.Name : "?", Size = r.ProductSize != null ? r.ProductSize.Name : null, Color = r.ProductColor != null ? r.ProductColor.Name : null, Office = r.ProductOffice != null ? r.ProductOffice.Location : null })
                 .FirstOrDefaultAsync();
             return d == null ? $"#{id}" : $"{d.Product} / {d.Size?.Trim() ?? "–"} / {d.Color?.Trim() ?? "–"} / {d.Office?.Trim()}";
+        }
+
+        public record NewColor(string? Name);
+
+        /// <summary>Add a color to the catalog (or return the existing one with that name).</summary>
+        [HttpPost("color")]
+        public async Task<IActionResult> AddColor([FromBody] NewColor req)
+        {
+            var name = (req.Name ?? "").Trim();
+            if (name.Length == 0 || name.Length > 20) return BadRequest(new { error = "Enter a color name of up to 20 characters." });
+
+            var existing = (await _context.ProductColors.AsNoTracking().ToListAsync())
+                .FirstOrDefault(c => string.Equals(c.Name?.Trim(), name, StringComparison.OrdinalIgnoreCase));
+            if (existing != null) return Ok(new { id = existing.Id, name = existing.Name?.Trim(), added = false });
+
+            var color = new ProductColor { Name = name };
+            _context.ProductColors.Add(color);
+            await _context.SaveChangesAsync();
+            _audit.Add("Stock", color.Id.ToString(), "Color added", name);
+            await _context.SaveChangesAsync();
+            return Ok(new { id = color.Id, name, added = true });
         }
 
         [HttpPost("set")]

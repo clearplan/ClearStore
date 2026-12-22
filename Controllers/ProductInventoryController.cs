@@ -1,4 +1,4 @@
-using ClearStore.Data;
+﻿using ClearStore.Data;
 using ClearStore.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -103,6 +103,8 @@ namespace ClearStore.Controllers
                 offices = offices.Select(o => new { id = o.Id, name = o.Location?.Trim(), vendor = o.IsVendor }),
                 sizes = (await _context.ProductSizes.AsNoTracking().OrderBy(s => s.Id).ToListAsync()).Select(s => new { id = s.Id, name = s.Name?.Trim() }),
                 colors = (await _context.ProductColors.AsNoTracking().OrderBy(c => c.Name).ToListAsync()).Select(c => new { id = c.Id, name = c.Name?.Trim() }),
+                photos = await _context.ProductImages.AsNoTracking().Where(i => i.ProductId == productId).OrderBy(i => i.Id)
+                    .Select(i => new { id = i.Id, colorId = i.ProductColorId }).ToListAsync(),
                 rows = rows.Select(r =>
                 {
                     var (code, label) = StockService.StatusOf(r, vendorOffices.Contains(r.ProductOfficeId ?? 0), product.LowStockThreshold, defaultThreshold);
