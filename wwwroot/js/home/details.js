@@ -14,18 +14,11 @@ class Details {
             if (i == 0) f.classList.add('active');
         });
 
+        this.photoNote = document.querySelector('[data-photo-note]');
         this.thumbnails.forEach(thumb => {
             thumb.addEventListener('click', () => {
-                this.thumbnailFrames.forEach(frame => frame.classList.remove('active'));
-                const frame = thumb.closest('[data-thumbnail-frame]');
-
-                if (frame) {
-                    frame.classList.add('active');
-                }
-
-                if (this.target && thumb instanceof HTMLImageElement) {
-                    this.target.src = thumb.src;
-                }
+                this.showPhoto(thumb);
+                if (this.photoNote) this.photoNote.hidden = true;
             });
         });
 
@@ -38,6 +31,7 @@ class Details {
         if (this.colors.length) {
             this.colors.forEach(color => {
                 color.addEventListener('change', e => {
+                    this.showColorPhoto(e.target.dataset.color);
                     this.currentSizes = JSON.parse(e.target.dataset.sizes || '[]');
                     this.updateSizes();
                     this.sizeId = null;
@@ -76,6 +70,21 @@ class Details {
         this.toggleSubmit();
     }
 
+    showPhoto(thumb) {
+        this.thumbnailFrames.forEach(frame => frame.classList.remove('active'));
+        thumb.closest('[data-thumbnail-frame]')?.classList.add('active');
+        if (this.target) this.target.src = thumb.src;
+    }
+
+    // Show the photo tagged with the chosen color; if there isn't one, the first photo with a note.
+    showColorPhoto(colorId) {
+        if (!this.thumbnails.length) return;
+        const match = this.thumbnails.find(t => t.dataset.photoColor === colorId);
+        this.showPhoto(match ?? this.thumbnails[0]);
+        // no note for a one-color product: its photo can't be a different color
+        if (this.photoNote) this.photoNote.hidden = !!match || this.colors.length < 2;
+    }
+
     init() {
         if (!this.colors.length && !this.sizes.length) {
             const max = parseInt(this.quantity.dataset.maxQuantity || '0', 10);
@@ -94,6 +103,7 @@ class Details {
         if (this.colors.length) {
             const checkedColor = this.colors.find(c => c.checked);
             if (checkedColor) {
+                this.showColorPhoto(checkedColor.dataset.color);
                 this.currentSizes = JSON.parse(checkedColor.dataset.sizes || '[]');
                 this.updateSizes();
             }

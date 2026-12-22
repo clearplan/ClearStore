@@ -22,7 +22,7 @@
                                     var imgSrc = $"data:image/png;base64,{base64}";
                                     <div class="cp-frame frame-sm" data-thumbnail-frame>
                                         <div class="product-thumbnail thumbnail thumbnail-xs">
-                                            <img src="@imgSrc" class="full fit-contain" data-thumbnail-src />
+                                            <img src="@imgSrc" class="full fit-contain" data-thumbnail-src data-photo-color="@image.ProductColorId" />
                                         </div>
                                     </div>
                                 }
@@ -40,6 +40,7 @@
                                 }
                             }
                         </div>
+                        <p class="fs-14 text-center" data-photo-note hidden>No photo of this color yet &ndash; the color shown may differ.</p>
                     </div>
                 </div>
                 <div class="cp-frame fill">
